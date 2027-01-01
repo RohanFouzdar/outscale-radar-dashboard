@@ -112,24 +112,122 @@ function ready(t){
  const proof=proofOf(last)
  return !!proof&&proof.revision===t.review.revision&&Date.now()<Date.parse(last.logged)+7*86400000
 }
+const paths={
+ External:'M6 18L18 6 M7 6h11v11',
+ Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ Tenders:'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h5',
+ Predictive:'M2 13h5l3-9 4 16 3-7h5',
+ Partners:'M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2 M9 3a3.5 3.5 0 1 0 .1 0 M16 4a3 3 0 0 1 0 6 M17 14q4 1 4 6',
+ Markets:'M3 20h18 M5 16v-5 M12 16V4 M19 16V8',
+ Watchlist:'M6 3h12v18l-6-4-6 4z',
+ Pipeline:'M3 4h18l-7 9v6l-4 2v-8z',
+ Projects:'M3 21V7l10-4v18 M13 9h8v12H2 M7 10h2 M7 14h2 M17 13h1 M17 17h1',
+ Hiring:'M3 7h18v13H3z M9 7V4h6v3 M3 12h18 M11 12v2h2v-2',
+ Refresh:'M20 5v5h-5 M20 10a8 8 0 1 0 0 5',
+ 'Sign out':'M10 4H4v16h6 M9 12h12 M16 7l5 5-5 5',
+ Ready:'M21 12a9 9 0 1 1-9-9 M8 11l4 4 9-11',
+ Value:'M5 4h14 M5 9h14 M6 4h4a5 5 0 0 1 0 10H6l8 7'
+}
+function icon(target,name){
+ if(!target||!paths[name])return
+ const ns='http://www.w3.org/2000/svg'
+ const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path')
+ for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v)
+ path.setAttribute('d',paths[name]);svg.append(path);target.prepend(svg)
+}
+function atmosphere(){
+ const canvas=$('header canvas')
+ if(!canvas)return
+ canvas.width=1350;canvas.height=230
+ const ctx=canvas.getContext('2d')
+ for(let i=0;i<34;i++){
+   const a=i/34
+   ctx.fillStyle='rgba('+(95-55*a)+','+(250-80*a)+','+(196+54*a)+','+(.85-.72*a)+')'
+   for(let x=0;x<1350;x+=8){
+     const u=x/1350
+     const y=130+a*65-33*Math.sin(u*11+a*3)-90*Math.exp(-((u-.56+a*.11)**2)*76)
+     ctx.fillRect(x,y,3,3)
+   }
+ }
+}
+function fold(box,label){
+ const toggle=node(box,'button',label+' +');toggle.type='button';toggle.className='fold'
+ const drawer=node(box,'section','');drawer.className='drawer';drawer.hidden=true
+ toggle.setAttribute('aria-expanded','false')
+ toggle.onclick=()=>{
+   drawer.hidden=!drawer.hidden
+   toggle.setAttribute('aria-expanded',String(!drawer.hidden))
+   toggle.textContent=label+(drawer.hidden?' +':' −')
+ }
+ return drawer
+}
+function brief(box,t){
+ const direct=t.kind==='Direct'
+ if(direct){
+   node(box,'p',fmt(t.units)+' chairs · '+(t.chair_only?'Chair only':'Mixed lot')+' · '+local(t.deadline||t.close))
+   node(box,'small',t.next||'Check bid requirements and amendments.')
+   link(box,'GeM document',t.document);link(box,'Listing',t.source)
+ }else{
+   node(box,'p',t.next||'Verify the current project and buyer.')
+   if(t.role)node(box,'small',t.role)
+   if(t.route)link(box,'Business route',t.route.url)
+   if(t.website)link(box,'Company',t.website)
+   if(!t.directory)link(box,'Source',t.source||t.events[0]?.url)
+ }
+ const more=node(box,'section','')
+ if(direct&&t.requirements){
+   const spec=fold(more,'Specs')
+   const v=t.requirements
+   for(const [key,value] of [['Delivery',v.days?.length?v.days.join(' / ')+' days':null],['BIS',v.bis?.join(', ')],
+     ['Back',v.back?.join(', ')],['Upholstery',v.fabric?.join(', ')],['Experience',v.experience_years?v.experience_years+' years':null],
+     ['Bidder turnover',v.min_bidder_turnover?'₹'+fmt(v.min_bidder_turnover):null],['OEM turnover',v.oem_turnover?'₹'+fmt(v.oem_turnover):null]]){
+     if(value)node(spec,'small',key+' · '+value)
+   }
+   node(spec,'small','Checked '+t.listing_checked+' · Verify current terms on GeM.')
+ }
+ if(t.directory){
+   const d=t.directory
+   const refs=fold(more,'Locations & sources')
+   node(refs,'small',d.verified?'Company page · '+d.checked:'Directory match · confirm operator identity')
+   if(d.listing)link(refs,'Checked '+d.listing.date,d.listing.url)
+   for(const [city,url] of Object.entries(d.locations)){
+     const line=node(refs,'p','');link(line,city,url)
+     if(d.matches?.[city])link(line,'Second listing',d.matches[city])
+   }
+   if(d.other)link(refs,'Name match',d.other)
+   for(const m of feed.tenders.filter(m=>active(m)&&m.partner===t.buyer))link(refs,m.city+' · '+m.events[0].signal,m.source)
+ }else{
+   const ev=fold(more,'Evidence')
+   if(direct)node(ev,'small',t.bid+' · '+t.role)
+   for(const e of t.events){
+     node(ev,'p',e.date+' · '+e.signal+' · '+e.publisher)
+     if(!direct)node(ev,'small',[e.review,e.detail,e.area].filter(Boolean).join(' · '))
+     link(ev,'Source',e.url)
+     for(const url of e.also||[])link(ev,'Related report',url)
+   }
+   if(t.route)node(ev,'small',(t.route.kind||'Business route')+' checked '+t.route.checked)
+   if(!direct)node(ev,'small','Unconfirmed demand · review by '+(t.evidence_until||t.close.slice(0,10)))
+   if(t.capacity){
+     const c=t.capacity
+     node(ev,'small',fmt(c.sqft)+' sq ft · '+fmt(c.low)+'–'+fmt(c.high)+' possible desks at 100–150 sq ft per desk. Excluded from value and score.')
+   }
+   const points=fold(more,'Score')
+   node(points,'small',t.band+' · '+Object.entries(t.points).map(([k,v])=>k+' '+v).join(' / '))
+   node(points,'small','Research priority only. Buyer intent needs verification.')
+ }
+ if(t.history.length){
+   const history=fold(more,'History ('+t.history.length+')')
+   for(const h of t.history)showOutcome(history,h)
+ }
+}
+
 function showReview(box,t){
  const review=t.review
  if(!review)return
- const pane=node(box,'section','');pane.className='checklist'
- node(pane,'h3',ready(t)?'Sales Ready · reviewer confirmed':review.label)
- const specs=t.requirements
- if(specs){
-   const fields=[['Delivery',specs.days?.length?specs.days.join(' / ')+' days':null],['BIS',specs.bis?.join(', ')],
-     ['Back',specs.back?.join(', ')],['Upholstery',specs.fabric?.join(', ')],['Experience',specs.experience_years?specs.experience_years+' years':null],
-     ['Bidder turnover',specs.min_bidder_turnover?'₹'+fmt(specs.min_bidder_turnover):null],
-     ['OEM turnover',specs.oem_turnover?'₹'+fmt(specs.oem_turnover):null]]
-   node(pane,'small',fields.filter(([,v])=>v).map(([k,v])=>k+' · '+v).join('   /   '))
-   node(pane,'small','Listing matched '+t.listing_checked+' · Check the current GeM document before bidding.')
- }
- if(t.website)link(pane,'Company reference',t.website)
- if(!review.eligible){node(pane,'p','Hold for additional evidence. This record cannot be marked Sales Ready.');return}
- if(feed.role==='viewer')return
- if(!t.mine){node(pane,'small','Only the assigned reviewer can confirm readiness.');return}
+ if(!review.eligible){node(box,'small','On hold · more evidence needed.');return}
+ if(feed.role==='viewer'||!t.mine)return
+ const pane=fold(box,ready(t)?'Sales Ready':'Qualify')
+ pane.classList.add('checklist')
  if(ready(t)){
    node(pane,'small','Valid for up to seven days while the evidence and opportunity remain current.')
    action(pane,'Reopen review',()=>sync('outcome',t,{stage:'deferred',request_id:crypto.randomUUID(),reason:'[Radar:Review reopened] Recheck before proceeding'}))
@@ -220,7 +318,7 @@ function intelligence(metric){
    metric('Sales Ready',count(ready),'My confirmed records')
    metric('Listed value',valuation?'₹'+(valuation*8000/100000).toLocaleString('en-IN',{maximumFractionDigits:1})+'L':'—','Chair-only units × ₹8,000')
    headline.textContent=markets?'Explore where signals cluster. One opportunity can have multiple evidence types.':
-     'Review '+count(t=>t.kind==='Direct')+' open tenders and '+count(t=>t.kind==='Predictive')+' early signals. Estimated value excludes mixed lots and unconfirmed capacity.'
+     'Review '+count(t=>t.kind==='Direct')+' tenders and '+count(t=>t.kind==='Predictive')+' early signals. Value excludes mixed lots.'
    if(markets){
      group('Industry mix','Classification from available evidence',t=>[t.industry])
      group('Signal timeline','Latest five publication dates · IST',t=>[...new Set(t.events.map(e=>e.date))],true)
@@ -256,7 +354,7 @@ function intelligence(metric){
  if(!items.length)headline.textContent=partners?'No corroborated partner listings in this snapshot.':
    pipeline?'Claim a record to start tracking your pipeline.':tab==='Watchlist'?'Save an opportunity to monitor its evidence here.':'No open research records in this view.'
  $('#notice').textContent=warning+(feed.tender_review_by<=todayIST()?'Tender source review expired. ':'')+
-   (partners?'Directory checks · '+(checked||'pending'): 'Research priority is a heuristic. Verify the buyer, buying window and need before outreach.')
+   (partners?'Directory checks · '+(checked||'pending'): 'Scores rank research priority. Confirm demand before outreach.')
  $('#title').textContent=partners?'Channel directory':pipeline?'My pipeline':tab==='Watchlist'?'Saved records':'Opportunity register'
  const choices=partners?{'Same city':t=>Object.keys(t.directory.matches||{}).length,'With signals':t=>matches(t).length,'Official source':t=>t.directory.verified,'Listing checked':t=>t.directory.listing,'Needs checks':t=>!t.directory.verified&&!t.directory.listing}:
    pipeline?Object.fromEntries([...new Set(items.map(stage))].map(s=>[s,t=>stage(t)===s])):
@@ -270,11 +368,24 @@ function intelligence(metric){
  const lanes={...(tab==='Overview'?{'Priority queue':t=>t.score>=30}:{}),'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
  if(!Object.hasOwn(lanes,lane))lane='All'
  const bar=$('#pipeline');bar.replaceChildren()
+ const extra=document.createElement('select')
+ extra.setAttribute('aria-label','More filters')
+ node(extra,'option','More filters').value=''
+ extra.onchange=()=>{lane=extra.value||'All';limit=30;render()}
  for(const [label,test] of Object.entries(lanes)){
    if(!count(test)&&label!=='All'&&label!=='Sales Ready'&&label!==lane)continue
+   if(!partners&&!pipeline&&!['Priority queue','All','Direct','Predictive','Sales Ready','Mine'].includes(label)){
+     node(extra,'option',label+' · '+count(test)).value=label
+     continue
+   }
    const b=node(bar,'button',label+' · '+count(test))
    b.setAttribute('aria-pressed',lane===label)
    b.onclick=()=>{lane=label;limit=30;render()}
+ }
+ if(extra.options.length>1){
+   extra.value=Array.from(extra.options).some(o=>o.value===lane)?lane:''
+   if(extra.value)extra.classList.add('selected')
+   bar.append(extra)
  }
  const term=q.value.toLowerCase().trim()
  const visible=items.filter(t=>(lanes[lane](t)||(lane==='Priority queue'&&term))&&(!filter||filter.match(t))&&
@@ -289,41 +400,10 @@ function intelligence(metric){
  for(const t of visible.slice(0,limit)){
    const r=node(records,'details',''),summary=node(r,'summary','')
    const left=node(summary,'span',t.buyer)
-   node(left,'small',[t.city,t.directory?t.industry:signals(t).join(' + '),stage(t),ready(t)?'':t.review?.label,t.saved?'Saved':'',t.due?'Due '+t.due:''].filter(Boolean).join(' · '))
+   node(left,'small',[t.directory&&t.city.length>38?Object.keys(t.directory.locations).length+' metros':t.city,t.directory?t.industry:signals(t).join(' + '),stage(t)==='Open'?'':stage(t),ready(t)?'':t.review?.label,t.saved?'Saved':'',t.due?'Due '+t.due:''].filter(Boolean).join(' · '))
    const badge=node(summary,'b',t.directory?(matches(t).length?'Project signal':t.directory.verified?'Official':t.directory.listing?'Listed':'Review'):t.score+' / 100')
    badge.className='rating '+(t.score>=70?'high':'')
    const box=node(r,'div','')
-   if(t.points&&t.kind!=='Partner'){
-     node(box,'small',t.band+' · '+Object.entries(t.points).map(([k,v])=>k+' '+v).join('  /  '))
-     for(const e of t.events){
-       node(box,'p',e.date+'   ·   '+e.signal+'   ·   '+e.publisher)
-       node(box,'small',[e.review,e.detail,e.area].filter(Boolean).join(' · '))
-       link(box,'Evidence',e.url)
-       for(const url of e.also||[])link(box,'Related report',url)
-     }
-   }
-   if(t.directory){
-     const d=t.directory
-     node(box,'small','Source review · '+d.checked+' · '+(d.verified?'Official company page. Verify supplier policy.':d.listing?'Directory name and city matched. Confirm the operator before outreach.':'Potential brand match. Confirm identity before outreach.'))
-     if(d.listing)link(box,'Listing checked · '+d.listing.city+' · '+d.listing.date,d.listing.url)
-     for(const [city,url] of Object.entries(d.locations)){
-       const p=node(box,'p','')
-       link(p,city,url)
-       if(d.matches?.[city])link(p,'Second listing',d.matches[city])
-     }
-     if(d.other)link(box,'Additional name match',d.other)
-     for(const m of matches(t))link(box,m.city+' · '+m.events[0].signal,m.source)
-   }
-   if(t.capacity){
-     const c=t.capacity
-     node(box,'p',fmt(c.sqft)+' sq ft · '+fmt(c.low)+'–'+fmt(c.high)+' possible workstations')
-     node(box,'small','Illustrative planning range at 100–150 sq ft per desk. Seating orders remain unconfirmed. Excluded from estimated value and score.')
-   }
-   if(t.next)node(box,'p',t.next)
-   if(t.kind==='Predictive')node(box,'small','Purchase timing and quantity unconfirmed · evidence expires '+(t.evidence_until||t.close.slice(0,10)))
-   if(t.role)node(box,'small','Suggested function · '+t.role)
-   if(t.route)link(box,(t.route.kind||'Business route')+' · checked '+t.route.checked,t.route.url)
-   if(t.kind==='Direct')node(box,'p',fmt(t.units)+' listed chairs · closes '+local(t.deadline||t.close))
    controls({box},t)
  }
  if(visible.length>limit)action(records,'Show more',()=>{limit+=30;render()})
@@ -341,7 +421,7 @@ function render(){
   return
  }
  $('.tools').hidden=false
- const metric=(label,n,desc)=>{let a=node(k,'article','');node(a,'small',label);node(a,'strong',fmt(n));node(a,'small',desc)}
+ const metric=(label,n,desc)=>{let a=node(k,'article','');icon(a,['Predictive','Markets','Ready','Value'][k.children.length-1]);node(a,'small',label);node(a,'strong',fmt(n));node(a,'small',desc)}
   k.style.gridTemplateColumns=tab==='Projects'?'1fr 1fr':'';const cities=roll(list.map(r=>[r.city,r.n]))
  if(marketTab())return intelligence(metric)
  if(tender){
@@ -387,7 +467,19 @@ function render(){
 }
 function choose(b){
  tab=b.textContent
+ $('h1').textContent=tab
  tabs.forEach(t=>t.setAttribute('aria-pressed',b===t))
+ const switcher=$('#chartSwitch')
+ if(switcher){
+   switcher.hidden=!['Overview','Predictive','Partners'].includes(tab)
+   const setCharts=on=>{
+     $('.charts').classList.toggle('compact',!on)
+     switcher.textContent=on?'Hide charts −':'Show charts +'
+     switcher.setAttribute('aria-expanded',String(on))
+   }
+   switcher.onclick=()=>setCharts($('.charts').classList.contains('compact'))
+   setCharts(switcher.hidden)
+ }
  reset();if(tab==='Overview')lane='Priority queue';scope.hidden=tab!=='Tenders'
  sort.replaceChildren()
  for(const text of marketTab()?[tab==='Partners'?'Project signals':'Priority','Latest evidence','Name A–Z']:tab==='Tenders'?['Review priority','Earliest close','Volume first','Name A–Z']:tab==='Hiring'?['Volume first','Name A–Z']:['Name A–Z'])node(sort,'option',text)
@@ -419,7 +511,7 @@ async function sync(command,item,payload={}){
 }
 function link(box,label,target){
  if(!/^https:\/\//.test(target))return
- const a=node(box,'a',label+' ↗  ')
+ const a=node(box,'a',label);icon(a,'External')
  a.href=target;a.target='_blank';a.rel='noopener noreferrer'
 }
 function row(group,name,city,caption,n,value){
@@ -438,7 +530,8 @@ function action(parent,label,fn){
 }
 function controls(r,t){
  const box=r.box
- if(!t.kind||t.kind==='Direct'){
+ if(t.kind)brief(box,t)
+ else{
  node(box,'p',t.bid+' · '+(t.chair_only?'Chair only':'Check bundle'))
  link(box,'Listing',t.source);link(box,'GeM document',t.document)
  node(box,'p',t.chair_only?'Chair-only specification. Verify delivery terms and seller eligibility before bidding.':'Mixed procurement. Check whether the buyer allows a separate furniture lot.')
@@ -449,14 +542,15 @@ function controls(r,t){
  action(bar,t.saved?'Unsave':'Save',()=>sync('save',t,{saved:!t.saved}))
  if(!t.mine){if(feed.role==='sales')return;const total=feed.tenders.filter(x=>x.buyer===t.buyer&&active(x)).length
  action(bar,'Claim buyer',()=>sync('claim',t))
- node(bar,'small','Assigns '+(total>1?'all '+total+' open records':'this buyer')+' to you in Pipeline. Other analysts will no longer see this buyer in their queue. No outreach is sent.')
+ node(bar,'small','Moves '+(total>1?total+' records':'this buyer')+' to your Pipeline. No outreach.')
  return}
- const date=node(bar,'input','');date.type='date';date.min=todayIST()
+ const follow=t.kind?fold(box,t.due?'Follow-up · '+t.due:'Follow-up'):bar
+ const date=node(follow,'input','');date.type='date';date.min=todayIST()
  date.setAttribute('aria-label','Follow-up date')
  date.max=t.close.endsWith('T00:00:00+05:30')?new Date(Date.parse(t.close)-1).toISOString().slice(0,10):t.close.slice(0,10);date.value=t.due||''
- action(bar,'Set follow-up',()=>{date.required=true;if(date.reportValidity())sync('followup',t,{due:date.value})})
- if(t.due)action(bar,'Clear date',()=>sync('followup',t,{due:null}))
- const form=node(box,'form','');form.className='edit'
+ action(follow,'Set follow-up',()=>{date.required=true;if(date.reportValidity())sync('followup',t,{due:date.value})})
+ if(t.due)action(follow,'Clear date',()=>sync('followup',t,{due:null}))
+ const form=node(t.kind?fold(box,'Outcome'):box,'form','');form.className='edit'
  const stage=node(form,'select','');stage.setAttribute('aria-label','Outcome')
  for(const choice of feed.version===2?stages:['accepted','deferred','wrong_buyer','won','lost'])node(stage,'option',choice.replace('_',' ')).value=choice
  const reason=node(form,'input','');reason.type='text';reason.placeholder='Reason for outcome';reason.required=true;reason.maxLength=450
@@ -467,7 +561,7 @@ function controls(r,t){
  if(!reason.value.trim())return
  if(['won','lost','wrong_buyer'].includes(code)&&!confirm('This closes the listing for the team. Continue?'))return
  sync('outcome',t,{request_id:id,stage:code,reason:(feed.version===2?'[Radar:'+label+'] ':'')+reason.value.trim()})}
- for(const h of t.history)showOutcome(box,h)
+ if(!t.kind)for(const h of t.history)showOutcome(box,h)
 }
 function populate(){
  rows.length=0
@@ -479,11 +573,11 @@ function populate(){
   const urgency=days===0?'Today':days===1?'Tomorrow':days+' days left'
   const caption=urgency+' · '+t.city+' · '+local(deadline)+(t.mine?' · Mine':t.assigned?' · Assigned':'')+(t.saved?' · Saved':'')+(t.due?' · Follow up '+t.due:'')
   const r=row('Tenders',t.buyer,t.city,caption,t.units,t.units+' chairs')
-  r.item=t;r.day=t.close.slice(0,10);r.kind=t.chair_only?1:2
+  r.item=t;r.day=deadline.slice(0,10);r.kind=t.chair_only?1:2
   r.priority=t.score??((t.chair_only?40:0)+(t.document?15:0)+Math.min(25,Math.round(Math.log2(1+t.units)*3))+Math.min(20,days*5))
   const badge=node(r.querySelector('summary span'),'small',(t.chair_only?'Chair only':'Mixed lot')+' · '+(t.document?'Document linked':'Check source')+' · '+(ready(t)?'Sales Ready':t.review?.label||t.history[0]?.stage||'Open'))
   badge.className='signal'
-  node(r.box,'small',t.points?t.band+' · '+Object.entries(t.points).map(([k,v])=>k+' '+v).join(' / '):'Review priority '+r.priority+'/100 · Chair fit 40, document 15, quantity up to 25 and preparation time up to 20. This ranks research effort, not purchase probability.')
+  if(!t.kind)node(r.box,'small',t.points?t.band+' · '+Object.entries(t.points).map(([k,v])=>k+' '+v).join(' / '):'Review priority '+r.priority+'/100 · Chair fit 40, document 15, quantity up to 25 and preparation time up to 20. This ranks research effort, not purchase probability.')
   controls(r,t)
  }
  for(const p of feed.projects){
@@ -501,6 +595,7 @@ function populate(){
  for(const r of rows)r.search=r.textContent
 }
 team(initial,rpc,mount,invite)
+atmosphere();icon($('#logout'),'Sign out');icon($('#refresh'),'Refresh')
 $('#refresh').onclick=()=>sync()
 $('#logout').onclick=()=>exit()
 populate()
@@ -522,4 +617,5 @@ if(feed.version===2){
  tabs.push(...buttons)
  choose(buttons[0])
 }else choose(tabs[0])
+for(const b of tabs)icon(b,b.textContent)
 }
