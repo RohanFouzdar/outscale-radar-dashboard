@@ -31,6 +31,70 @@ const active=t=>Date.parse(t.close)>Date.now()
 const recent=e=>Date.parse(e.date+'T00:00:00+05:30')>=Date.now()-7*86400000
 const marketTab=()=>routes.includes(tab)
 let lane='All',limit=30
+function coveragePanel(items){
+ const section=node($('.charts'),'section','');section.className='audit'
+ const sources=Object.entries(feed.coverage||{}).sort()
+ const boards=Object.keys(feed.boards).length
+ const available=boards+sources.filter(([,n])=>typeof n==='number').length
+ const label=node(section,'h2','Source health')
+ node(section,'small',available+' of '+(boards+sources.length)+' automated inputs available · '+boards+' employer boards. Searches can share a publisher.')
+ const table=node(section,'table','')
+ const head=node(table,'tr','')
+ for(const h of ['Source or search','Status','Schedule'])node(head,'th',h)
+ function source(name,state,frequency){
+   const tr=node(table,'tr','')
+   for(const v of [name,state,frequency])node(tr,'td',v)
+ }
+ source('Hiring boards',boards+' available','6 hours')
+ for(const [name,count] of sources){
+   source(name,typeof count==='number'?feed.cached?.includes(name)?'Daily snapshot':'Available':'Unavailable',
+         ['Office expansion','Coworking expansion','Mint','ET Realty','Business Standard'].includes(name)?'6 hours':'Daily')
+ }
+ source('Tender register',feed.tender_review_by<=todayIST()?'Expired':'Checked '+feed.checked,'Manual')
+ source('Project register','Curated','Manual')
+ const section2=node($('.charts'),'section','');section2.className='audit'
+ const labels=feed.signals||[...new Set(items.flatMap(t=>t.events.map(e=>e.signal)))]
+ const totals=labels.map(name=>[name,items.filter(t=>t.events.some(e=>e.signal===name)).length]).sort((a,b)=>b[1]-a[1])
+ node(section2,'h2',totals.filter(([,n])=>n).length+' of '+totals.length+' signal types represented')
+ node(section2,'small','Visible open records by event type. Zero means no visible match. Check source availability separately.')
+ const table2=node(section2,'table','')
+ for(const [name,n] of totals){
+   const tr=node(table2,'tr','')
+   const b=node(node(tr,'td',''),'button',name)
+   b.disabled=!n
+   b.onclick=()=>{reset();filter={name,match:t=>t.events.some(e=>e.signal===name)};render();$('#title').scrollIntoView()}
+   node(tr,'td',n)
+ }
+}
+function outcomePanel(){
+ const section=node($('.charts'),'section','');section.className='audit'
+ node(section,'h2','90-day outcomes')
+ const b=node(section,'button','Load closed and open results')
+ const note=node(section,'small','Includes records that have left the live queue.')
+ b.onclick=async()=>{
+   b.disabled=true;note.textContent='Checking availability…'
+   let data
+   try{data=await rpc('radar_performance',{space:feed.workspace})}
+   catch{note.textContent='Historical reporting is unavailable. The active cohort above is still accessible.';b.disabled=false;return}
+   b.remove()
+   note.textContent=(data.team?'Team activity':'My activity')+' · One record per reviewed project. Meetings and proposals count only when logged.'
+   if(!data.rows.length){node(section,'p','No recorded outcomes in the last 90 days.');return}
+   const select=node(section,'select','')
+   select.setAttribute('aria-label','Historical breakdown')
+   for(const [k,v] of Object.entries({signals:'Primary signal',industry:'Industry',city:'Location',band:'Score band'}))node(select,'option',v).value=k
+   const table=node(section,'table','')
+   function draw(){
+     table.replaceChildren()
+     const head=node(table,'tr','')
+     for(const name of ['Group','Reviewed','Relevant','Irrelevant','Contacted','Meetings','Proposals','Won','Lost'])node(head,'th',name)
+     for(const r of data.rows.filter(r=>r.dimension===select.value)){
+       const row=node(table,'tr','')
+       for(const key of ['label','reviewed','relevant','irrelevant','contacted','meetings','proposals','won','lost'])node(row,'td',r[key])
+     }
+   }
+   select.onchange=draw;draw()
+ }
+}
 function intelligence(metric){
  const partners=tab==='Partners',markets=tab==='Markets',pipeline=tab==='Pipeline'
  const allItems=feed.tenders.filter(active)
@@ -39,8 +103,8 @@ function intelligence(metric){
  const matches=t=>research.filter(r=>r.partner===t.buyer)
  const stage=t=>stageOf(t.history[0])||(t.mine?'Assigned':'Open')
  const reviewed=t=>t.history.length>0
- const met=t=>t.history.some(h=>['Meeting scheduled','Proposal submitted','Won'].includes(stageOf(h)))
- const contacted=t=>met(t)||t.history.some(h=>stageOf(h)==='Contacted')
+ const met=t=>t.history.some(h=>stageOf(h)==='Meeting scheduled')
+ const contacted=t=>met(t)||t.history.some(h=>['Contacted','Proposal submitted','Won'].includes(stageOf(h)))
  const tracked=t=>t.saved
  const items=partners?directory:tab==='Predictive'?research.filter(t=>t.kind==='Predictive'):
     tab==='Watchlist'?allItems.filter(tracked):pipeline?allItems.filter(t=>t.mine):research
@@ -61,14 +125,14 @@ function intelligence(metric){
    metric('Operators',items.length,'Distinct directory names')
    metric('Same city',count(t=>Object.keys(t.directory.matches||{}).length>0),'Second listing matches')
    metric('Project signals',count(t=>matches(t).length),'Candidate matches')
-   metric('Verified',count(t=>t.directory.verified),'Analyst checked')
+   metric('Source checked',count(t=>t.directory.verified||t.directory.listing),count(t=>t.directory.verified)+' first-party records')
    headline.textContent='Review the second listing before treating two similar names as the same operator. A directory entry alone indicates no purchase intent.'
    group('Operator footprint','Brands by metro · a brand can appear in several cities',locations)
    group('Partner segments','Select a segment to inspect its evidence',t=>[t.industry])
  }else if(pipeline){
    metric('Assigned',items.length,'My open records')
    metric('Contacted',count(contacted),'Including meetings')
-   metric('Meetings',count(met),'Scheduled or later')
+   metric('Meetings',count(met),'Explicitly scheduled')
    metric('Meeting rate',count(contacted)?Math.round(100*count(met)/count(contacted))+'%':'—','Of contacted records')
    headline.textContent='Your active assignments. Record an outcome to update the next step. Terminal outcomes close the record for everyone.'
    group('Current stage','Your latest recorded outcome',t=>[stage(t)])
@@ -110,12 +174,14 @@ function intelligence(metric){
    dimension.onchange=breakdown;breakdown()
    node(audit,'small','Your recorded activity on visible, open records only. Closed outcomes leave the active cohort.')
  }
+ if(markets)coveragePanel(items)
+ if(pipeline&&feed.performance)outcomePanel()
  if(!items.length)headline.textContent=partners?'No corroborated partner listings in this snapshot.':
    pipeline?'Claim a record to start tracking your pipeline.':tab==='Watchlist'?'Save an opportunity to monitor its evidence here.':'No open research records in this view.'
  $('#notice').textContent=warning+(feed.tender_review_by<=todayIST()?'Tender source review expired. ':'')+
    (partners?'Directory checks · '+(checked||'pending'): 'Research priority is a heuristic. Verify the buyer, buying window and need before outreach.')
  $('#title').textContent=partners?'Channel directory':pipeline?'My pipeline':tab==='Watchlist'?'Saved records':'Opportunity register'
- const choices=partners?{'Same city':t=>Object.keys(t.directory.matches||{}).length,'With signals':t=>matches(t).length,'Verified':t=>t.directory.verified}:
+ const choices=partners?{'Same city':t=>Object.keys(t.directory.matches||{}).length,'With signals':t=>matches(t).length,'Official source':t=>t.directory.verified,'Listing checked':t=>t.directory.listing,'Needs checks':t=>!t.directory.verified&&!t.directory.listing}:
    pipeline?Object.fromEntries([...new Set(items.map(stage))].map(s=>[s,t=>stage(t)===s])):
    {'Direct':t=>t.kind==='Direct','Predictive':t=>t.kind==='Predictive','High priority':t=>t.score>=70,'Low priority':t=>t.band==='Low','Reviewed':reviewed}
  const lanes={'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
@@ -141,7 +207,7 @@ function intelligence(metric){
    const r=node(records,'details',''),summary=node(r,'summary','')
    const left=node(summary,'span',t.buyer)
    node(left,'small',[t.city,t.directory?t.industry:signals(t).join(' + '),stage(t),t.saved?'Saved':'',t.due?'Due '+t.due:''].filter(Boolean).join(' · '))
-   const badge=node(summary,'b',t.directory?(matches(t).length?'Project signal':t.directory.verified?'Verified':'Review'):t.score+' / 100')
+   const badge=node(summary,'b',t.directory?(matches(t).length?'Project signal':t.directory.verified?'Official':t.directory.listing?'Listed':'Review'):t.score+' / 100')
    badge.className='rating '+(t.score>=70?'high':'')
    const box=node(r,'div','')
    if(t.points&&t.kind!=='Partner'){
@@ -155,7 +221,8 @@ function intelligence(metric){
    }
    if(t.directory){
      const d=t.directory
-     node(box,'small','Source review · '+d.checked+' · '+(d.verified?'Verified directory entry':'Potential brand match. Confirm identity before outreach.'))
+     node(box,'small','Source review · '+d.checked+' · '+(d.verified?'Official company page. Verify supplier policy.':d.listing?'Directory name and city matched. Confirm the operator before outreach.':'Potential brand match. Confirm identity before outreach.'))
+     if(d.listing)link(box,'Listing checked · '+d.listing.city+' · '+d.listing.date,d.listing.url)
      for(const [city,url] of Object.entries(d.locations)){
        const p=node(box,'p','')
        link(p,city,url)
@@ -165,6 +232,7 @@ function intelligence(metric){
      for(const m of matches(t))link(box,m.city+' · '+m.events[0].signal,m.source)
    }
    if(t.next)node(box,'p',t.next)
+   if(t.kind==='Predictive')node(box,'small','Purchase timing and quantity unconfirmed · next evidence review by '+t.close.slice(0,10))
    if(t.role)node(box,'small','Suggested function · '+t.role)
    if(t.route)link(box,'Business route checked '+t.route.checked,t.route.url)
    if(t.kind==='Direct')node(box,'p',fmt(t.units)+' listed chairs · closes '+local(t.deadline||t.close))
