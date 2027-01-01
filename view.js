@@ -28,7 +28,6 @@ const routes=['Overview','Predictive','Partners','Markets','Watchlist','Pipeline
 const stages=['Relevant','Irrelevant','Already purchased','Unable to contact','Contacted','Meeting scheduled','Proposal submitted','Won','Lost']
 const stageOf=h=>h?.reason?.match(/^\[Radar:([^\]]+)\]/)?.[1]||({accepted:'Relevant',deferred:'Deferred',wrong_buyer:'Irrelevant',won:'Won',lost:'Lost'}[h?.stage])
 const active=t=>Date.parse(t.close)>Date.now()
-const recent=e=>Date.parse(e.date+'T00:00:00+05:30')>=Date.now()-7*86400000
 const marketTab=()=>routes.includes(tab)
 let lane='All',limit=30
 function coveragePanel(items){
@@ -75,13 +74,18 @@ function outcomePanel(){
    b.disabled=true;note.textContent='Checking availability…'
    let data
    try{data=await rpc('radar_performance',{space:feed.workspace})}
-   catch{note.textContent='Historical reporting is unavailable. The active cohort above is still accessible.';b.disabled=false;return}
+   catch{note.textContent='Historical reporting is unavailable. Your assignments remain available.';b.disabled=false;return}
    b.remove()
    note.textContent=(data.team?'Team activity':'My activity')+' · One record per reviewed project. Meetings and proposals count only when logged.'
    if(!data.rows.length){node(section,'p','No recorded outcomes in the last 90 days.');return}
    const groups=data.rows.filter(r=>r.dimension==='signals')
    const total=k=>groups.reduce((n,row)=>n+Number(row[k]),0)
-   const rate=(a,b)=>b?Math.round(100*a/b)+'%':'—'
+   const rate=(a,b)=>b>=10?Math.round(100*a/b)+'%':'—'
+   const flow=node(section,'div','');flow.className='results'
+   for(const key of ['reviewed','contacted','meetings','proposals','won']){
+     const cell=node(flow,'span',key);node(cell,'strong',fmt(total(key)))
+   }
+   node(section,'small','Stages can be skipped. Rates appear with at least 10 observations.')
    node(section,'p','Explicit relevance · '+rate(total('relevant'),total('relevant')+total('irrelevant'))+
         '   /   Meetings per contacted project · '+rate(total('meetings'),total('contacted'))+
         '   /   Won · '+total('won')+'   /   Lost · '+total('lost'))
@@ -272,6 +276,132 @@ function showOutcome(box,h){
  if(proof)link(line,'Review evidence',proof.source)
 }
 
+const pref='radar.v3.'+userId+'.'+feed.workspace+'.'
+function readPref(key){
+ try{return userId?localStorage.getItem(pref+key):null}catch{return null}
+}
+function storePref(key,value){
+ try{if(userId)localStorage.setItem(pref+key,value)}catch{}
+}
+const priceOK=n=>Number.isInteger(n)&&n>0&&n<=10000000
+let price=priceOK(+readPref('price'))?+readPref('price'):8000
+const money=n=>'₹'+(n>=1e7?+(n/1e7).toFixed(2)+'Cr':n>=1e5?+(n/1e5).toFixed(2)+'L':fmt(n))
+const due=t=>t.mine&&t.due&&t.due<=todayIST()
+const direct=t=>t.kind==='Direct'
+const chairs=t=>direct(t)&&t.chair_only
+const closing=t=>direct(t)&&(t.deadline||t.close).slice(0,10)===todayIST()
+const names=items=>new Set(items.map(t=>t.buyer.trim().toLowerCase())).size
+const priority=t=>ready(t)||due(t)||(t.kind!=='Partner'&&t.review?.eligible!==false&&(!direct(t)||chairs(t))&&(t.score>=70||closing(t)))
+const order=t=>due(t)?4:closing(t)&&priority(t)?3:ready(t)?2:priority(t)?1:0
+const viewGroups={'Opportunities':['Tenders','Predictive','Projects'],'Intelligence':['Markets','Hiring'],'My Pipeline':['Pipeline','Watchlist']}
+let lastCount
+function visit(){
+ const count=names(feed.tenders.filter(t=>active(t)&&t.kind!=='Partner'))
+ const prev=readPref('accounts')
+ lastCount=prev===null?null:+prev
+ storePref('accounts',count)
+}
+function estimate(card){
+ card.classList.add('hero')
+ const art=node(card,'div','');art.className='sonar';art.setAttribute('aria-hidden','true')
+ for(let i=0;i<3;i++)node(art,'i','')
+ const edit=node(card,'button','₹'+fmt(price)+' / chair  ✎')
+ edit.setAttribute('aria-label','Edit price per chair')
+ edit.onclick=()=>{
+   const d=node(document.body,'dialog','');d.className='pricing'
+   const form=node(d,'form','')
+   node(form,'h2','Estimate chair value')
+   const label=node(form,'label','Price per chair in rupees')
+   const field=node(label,'input','')
+   Object.assign(field,{type:'number',value:price,min:1,max:10000000,required:true})
+   node(form,'small','Applies to chair-only listings in this browser. This estimate excludes mixed lots and does not predict revenue.')
+   node(form,'button','Apply price')
+   const cancel=node(form,'button','Cancel');cancel.type='button';cancel.onclick=()=>d.close()
+   form.onsubmit=e=>{
+     e.preventDefault()
+     if(!priceOK(+field.value))return
+     price=+field.value;storePref('price',price);d.close();render()
+   }
+   d.onclose=()=>d.remove();d.showModal();field.select()
+ }
+}
+function drill(name,match){
+ reset();filter={name,match};render();$('#title').scrollIntoView({block:'start'})
+}
+function focusList(items){
+ const box=node(tab==='Overview'?$('#actions'):$('.charts'),'section','');box.className='panel focusList'
+ node(box,'h2','Priority actions')
+ const list=items.filter(priority).sort((a,b)=>order(b)-order(a)||b.score-a.score)
+ node(box,'small',list.length?'Top checks by urgency and evidence':'No urgent or high-priority checks. Browse all records below.')
+ for(const t of list.slice(0,3)){
+   const b=node(box,'button','');b.title=t.buyer
+   const copy=node(b,'span',t.buyer)
+   node(copy,'small',t.city+' · '+(due(t)?'Follow up':ready(t)?'Review next step':t.review?.label||'Verify evidence'))
+   const tag=node(b,'b',due(t)?'Due':closing(t)?'Today':ready(t)?'Ready':'High')
+   if(due(t)||closing(t))tag.className='urgent'
+   b.onclick=()=>{drill('Selected opportunity',r=>r.bid===t.bid);$('#records summary')?.click()}
+ }
+}
+function trend(items){
+ // Publication dates describe current evidence, never the day a record entered Radar.
+ const end=Date.parse(todayIST()),day=86400000
+ const dates=Array.from({length:30},(_,i)=>new Date(end-(29-i)*day).toISOString().slice(0,10))
+ const counts=dates.map(d=>items.filter(t=>t.kind==='Predictive'&&t.events.some(e=>e.date===d)).length)
+ if(counts.filter(Boolean).length<3)return
+ const box=node($('.charts'),'section','');box.className='panel trend'
+ node(box,'h2','Expansion evidence · 30 days')
+ node(box,'small','Open early signals by publication date · select a point to review')
+ const ns='http://www.w3.org/2000/svg'
+ function svg(tag,parent,attrs){
+   const el=document.createElementNS(ns,tag)
+   for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
+   parent.append(el);return el
+ }
+ const plot=svg('svg',box,{viewBox:'0 0 300 80',preserveAspectRatio:'none',role:'group','aria-label':'Daily early signals by publication date'})
+ const peak=Math.max(...counts)
+ const line=counts.map((n,i)=>[5+i*10,74-n*65/peak].join(',')).join(' ')
+ svg('polygon',plot,{points:'5,74 '+line+' 295,74',fill:'#60ecbe20'})
+ svg('polyline',plot,{points:line,fill:'none',stroke:'#69ebbd','vector-effect':'non-scaling-stroke','stroke-width':2.5,pathLength:1})
+ for(const [i,n] of counts.entries()){
+   svg('ellipse',plot,{cx:5+i*10,cy:74-n*65/peak,rx:1.25,ry:2.4,fill:n?'#80ffda':'transparent'})
+   if(!n)continue
+   const label=dates[i]+' · '+n
+   const hit=svg('rect',plot,{x:i*10,y:0,width:10,height:80,fill:'transparent',role:'button',tabindex:0,'aria-label':label})
+   svg('title',hit,{}).textContent=label
+   hit.onclick=()=>drill(dates[i],t=>t.kind==='Predictive'&&t.events.some(e=>e.date===dates[i]))
+   hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();hit.onclick()}}
+ }
+ const week=offset=>items.filter(t=>t.kind==='Predictive'&&t.events.some(e=>dates.slice(offset,offset+7).includes(e.date))).length
+ node(box,'small',week(23)+' records with evidence in the last week · '+week(16)+' in the prior week · Daily peak '+peak)
+ node(box,'small',dates[0]+'  —  '+dates.at(-1)+' IST')
+}
+// Approximate city centres. Unmapped locations stay in the ranked list.
+const centres={'Delhi NCR':[28.61,77.21],'New Delhi':[28.61,77.21],Bengaluru:[12.97,77.59],'Bengaluru Urban':[12.97,77.59],Pune:[18.52,73.86],Mumbai:[19.08,72.88],Chennai:[13.08,80.27],Hyderabad:[17.39,78.49],Bhopal:[23.26,77.41],Faridabad:[28.41,77.32],Amravati:[20.93,77.75],Kakinada:[16.99,82.25],Ghaziabad:[28.67,77.45],Thane:[19.22,72.98],Varanasi:[25.32,82.97],Vadodara:[22.31,73.18],Gorakhpur:[26.76,83.37],Beed:[18.99,75.76],Amreli:[21.6,71.22],Kolkata:[22.57,88.36],Ahmedabad:[23.02,72.57],Jaipur:[26.91,75.79],Kochi:[9.93,76.27],Lucknow:[26.85,80.95]}
+function geography(items){
+ const sums=roll(items.filter(chairs).map(t=>[t.city,t.units*price]))
+ if(!sums.length)return
+ const box=node($('.charts'),'section','');box.className='panel geo'
+ node(box,'h2','Chair-only value by district')
+ node(box,'small','Estimated at ₹'+fmt(price)+' per chair · select a district')
+ const body=node(box,'div',''),pins=sums.filter(([name])=>centres[name])
+ if(pins.length){
+   const map=node(body,'div','');map.className='map'
+   for(const [city,value] of pins){
+     const [lat,lon]=centres[city]
+     const pin=node(map,'button','')
+     pin.title=city+' · '+money(value);pin.setAttribute('aria-label',pin.title)
+     pin.style.left=(lon-66)/32*100+'%';pin.style.top=(37-lat)/31*100+'%'
+     pin.style.width=10+18*Math.sqrt(value/sums[0][1])+'px'
+     pin.onclick=()=>drill(city,t=>chairs(t)&&t.city===city)
+   }
+ }
+ const rank=node(body,'div','');rank.className='rank'
+ for(const [city,value] of sums){
+   const b=node(rank,'button',city)
+   node(b,'b',money(value));b.onclick=()=>drill(city,t=>chairs(t)&&t.city===city)
+ }
+}
+
 function intelligence(metric){
  const partners=tab==='Partners',markets=tab==='Markets',pipeline=tab==='Pipeline'
  const allItems=feed.tenders.filter(active)
@@ -287,70 +417,64 @@ function intelligence(metric){
     tab==='Watchlist'?allItems.filter(tracked):pipeline?allItems.filter(t=>t.mine):research
  const count=test=>items.filter(test).length
  const locations=t=>t.directory?Object.keys(t.directory.locations):[t.city]
- const signals=t=>t.events.map(e=>e.signal)
- const group=(name,note,keys,ordered=false)=>{
+ const signals=t=>[...new Set(t.events.map(e=>e.signal))]
+ const group=(name,note,keys)=>{
    const data=roll(items.flatMap(t=>keys(t).map(key=>[key,1])))
-   if(ordered)data.sort((a,b)=>b[0].localeCompare(a[0]))
    panel(name,note,data.slice(0,5),(t,k)=>keys(t).includes(k))
  }
  const checked=feed.market_checked
  const failures=Object.entries(feed.coverage||{}).filter(([,v])=>typeof v!=='number').map(([k])=>k)
  const warning=!checked?'Market feed unavailable. ':failures.length?'Missing coverage · '+failures.join(', ')+'. ':''
  const headline=$('#finding')
- const valuation=items.reduce((n,t)=>n+(t.chair_only?t.units:0),0)
+ const units=items.filter(chairs).reduce((n,t)=>n+t.units,0)
  if(partners){
    metric('Operators',items.length,'Distinct directory names')
-   metric('Same city',count(t=>Object.keys(t.directory.matches||{}).length>0),'Second listing matches')
+   metric('Verified sources',count(t=>t.directory.verified),'First-party records')
    metric('Project signals',count(t=>matches(t).length),'Candidate matches')
-   metric('Source checked',count(t=>t.directory.verified||t.directory.listing),count(t=>t.directory.verified)+' first-party records')
+
    headline.textContent='Review the second listing before treating two similar names as the same operator. A directory entry alone indicates no purchase intent.'
    group('Operator footprint','Brands by metro · a brand can appear in several cities',locations)
-   group('Partner segments','Select a segment to inspect its evidence',t=>[t.industry])
+
  }else if(pipeline){
    metric('Assigned',items.length,'My open records')
    metric('Contacted',count(contacted),'Including meetings')
    metric('Meetings',count(met),'Explicitly scheduled')
-   metric('Meeting rate',count(contacted)?Math.round(100*count(met)/count(contacted)):null,'Of contacted records',v=>v+'%')
+   metric('Follow-ups due',count(due),'Today or overdue')
    headline.textContent='Your active assignments. Record an outcome to update the next step. Terminal outcomes close the record for everyone.'
    group('Current stage','Your latest recorded outcome',t=>[stage(t)])
-   group('Review by score','Open assignments by priority',t=>[t.band])
+   focusList(items)
  }else{
-   metric('Signals',items.length,'Active research records')
-   metric('Last 7 days',count(t=>t.events.some(recent)),'Recent evidence')
-   const confirmed=count(ready)
-   if(confirmed)metric('Sales Ready',confirmed,'My confirmed records')
-   metric('Listed value',valuation?Math.round(valuation*0.8):null,'Chair-only units × ₹8,000',v=>'₹'+fmt(v/10)+'L')
-   headline.textContent=markets?'Explore where signals cluster. One opportunity can have multiple evidence types.':
-     'Review '+count(t=>t.kind==='Direct')+' tenders and '+count(t=>t.kind==='Predictive')+' early signals. Value excludes mixed lots.'
-   if(markets){
-     group('Industry mix','Classification from available evidence',t=>[t.industry])
-     group('Signal timeline','Latest five publication dates · IST',t=>[...new Set(t.events.map(e=>e.date))],true)
+   const overview=tab==='Overview',confirmed=count(ready)
+   if(overview&&units){
+     metric('Estimated opportunity value',units*price,fmt(units)+' chairs · '+count(chairs)+' chair-only tenders',money)
+     estimate($('#kpis article'))
+   }
+   const change=overview&&Number.isFinite(lastCount)?names(items)-lastCount:null
+   metric('Accounts',names(items),change===null?'Distinct buyer names':(change>0?'+':'')+change+' net since last visit')
+   if(confirmed)metric('Sales Ready',confirmed,'Confirmed by you')
+   if(overview){
+     metric('Open tenders',count(direct),count(closing)+' closing today')
+     metric('Early signals',count(t=>t.kind==='Predictive'),'Verify purchase intent')
+     headline.textContent=units?count(t=>direct(t)&&!chairs(t))+' mixed lots excluded from value. Verify quantities and eligibility before bidding.':'No chair-only estimate available. Check buyer needs before quoting.'
+     focusList(items)
+     geography(items)
+     trend(items)
    }else{
-     group('Market concentration','Top locations · select to filter',locations)
-     group('Signals by type','Top triggers · select to filter',signals)
+     metric('Locations',new Set(items.flatMap(locations)).size,'Reported cities or districts')
+     metric('Follow-ups due',count(due),'Assigned to you')
+     headline.textContent=markets?'Evidence from open opportunities. See Pipeline for historical outcomes.':'Validate who controls the furniture budget before outreach.'
+     if(markets){
+       geography(items)
+       trend(items)
+       if(confirmed){
+         panel('Sales Ready by industry','Your confirmed records',roll(items.filter(ready).map(t=>[t.industry,1])).slice(0,5),(t,k)=>ready(t)&&t.industry===k)
+         panel('Signals behind Sales Ready','A record can have several signals',roll(items.filter(ready).flatMap(t=>signals(t).map(key=>[key,1]))).slice(0,5),(t,k)=>ready(t)&&signals(t).includes(k))
+       }
+     }else if(tab==='Predictive'){
+       trend(items)
+       group('Accounts to research','Early signals by location',locations)
+     }else focusList(items)
    }
- }
- if(markets||pipeline){
-   const audit=node($('.charts'),'section','');audit.className='audit'
-   node(audit,'h2','Active cohort performance')
-   const dimension=node(audit,'select','')
-   dimension.setAttribute('aria-label','Performance breakdown')
-   for(const label of ['Signal','Industry','Location','Score band'])node(dimension,'option',label)
-   const table=node(audit,'table','')
-   function breakdown(){
-     table.replaceChildren()
-     const keys=[signals,t=>[t.industry],locations,t=>[t.band]][dimension.selectedIndex]
-     const head=node(table,'tr','')
-     for(const name of [dimension.value,'Open','Reviewed','Contacted','Meetings','Meeting rate'])node(head,'th',name)
-     for(const [name,num] of roll(items.flatMap(t=>keys(t).map(k=>[k,1])))){
-       const group=items.filter(t=>keys(t).includes(name))
-       const calls=group.filter(contacted).length,meetings=group.filter(met).length
-       const row=node(table,'tr','')
-       for(const v of [name,num,group.filter(reviewed).length,calls,meetings,calls?Math.round(100*meetings/calls)+'%':'—'])node(row,'td',v)
-     }
-   }
-   dimension.onchange=breakdown;breakdown()
-   node(audit,'small','Your recorded activity on visible, open records only. Closed outcomes leave the active cohort.')
  }
  if(markets)coveragePanel(items)
  if(pipeline&&feed.performance)outcomePanel()
@@ -369,7 +493,7 @@ function intelligence(metric){
    choices['Mixed lot']=t=>t.review?.label==='Mixed lot'
    choices['Context only']=t=>t.review&&!t.review.eligible
  }
- const lanes={...(tab==='Overview'?{'Priority queue':t=>t.score>=30}:{}),'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
+ const lanes={...(tab==='Overview'&&items.some(priority)?{'Priority queue':priority}:{}),'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
  if(!Object.hasOwn(lanes,lane))lane='All'
  const bar=$('#pipeline');bar.replaceChildren()
  const extra=document.createElement('select')
@@ -398,7 +522,7 @@ function intelligence(metric){
  visible.sort((a,b)=>sort.value==='Name A–Z'?a.buyer.localeCompare(b.buyer):
     sort.value==='Latest evidence'?latest(b).localeCompare(latest(a)):
     partners?matches(b).length-matches(a).length||Object.keys(b.directory.locations).length-Object.keys(a.directory.locations).length:
-    b.score-a.score||latest(b).localeCompare(latest(a)))
+    order(b)-order(a)||b.score-a.score||latest(b).localeCompare(latest(a)))
  const records=$('#records');records.replaceChildren()
  $('#count').textContent=(filter?filter.name+' · ':'')+visible.length+' of '+items.length+' records'+(visible.length?'':' · Reset to clear filters')
  for(const t of visible.slice(0,limit)){
@@ -407,8 +531,10 @@ function intelligence(metric){
    node(left,'small',[t.directory&&t.city.length>38?Object.keys(t.directory.locations).length+' metros':t.city,t.directory?t.industry:signals(t).join(' + '),stage(t)==='Open'?'':stage(t),ready(t)?'':t.review?.label,t.saved?'Saved':'',t.due?'Due '+t.due:''].filter(Boolean).join(' · '))
    const badge=node(summary,'b',t.directory?(matches(t).length?'Project signal':t.directory.verified?'Official':t.directory.listing?'Listed':'Review'):t.score+' / 100')
    badge.className='rating '+(t.score>=70?'high':'')
+   if(due(t)||closing(t)){badge.textContent=due(t)?'Due':'Today';badge.className='rating urgent'}
    const box=node(r,'div','')
    controls({box},t)
+   slide(r)
  }
  if(visible.length>limit)action(records,'Show more',()=>{limit+=30;render()})
 }
@@ -463,7 +589,7 @@ function counters(k){
  queueMicrotask(()=>{if(k.isConnected&&view===tab)start()})
  return (label,target,desc,format=fmt)=>{
    const card=node(k,'article','')
-   icon(card,label==='Listed value'?'Value':['Predictive','Markets','Ready','Value'][k.children.length-1])
+   icon(card,({'Estimated opportunity value':'Value','Open tenders':'Tenders','Accounts':'Partners','Sales Ready':'Ready','Early signals':'Predictive'})[label]||'Markets')
    node(card,'small',label)
    const final=target==null?'—':format(target)
    const element=node(card,'strong',final)
@@ -477,6 +603,7 @@ function counters(k){
 }
 function render(){
  let tender=tab==='Tenders',jobs=tab==='Hiring',list=rows.filter(r=>r.dataset.group===tab)
+ $('#actions').replaceChildren()
  const k=$('#kpis');k.replaceChildren();$('.charts').replaceChildren()
  if(!feed.observed){
   $('#finding').textContent='Waiting for the first research upload. Refresh after the workflow completes.'
@@ -493,20 +620,19 @@ function render(){
  if(tender){
  const only=list.filter(r=>r.kind===1),today=list.filter(r=>r.day===todayIST())
  metric('Tender listings',list.length,cities.length+' districts')
- metric('Listed chairs',sum(list),'Across all categories')
  metric('Chair-only units',sum(only),only.length+' listings')
- metric('Closing today',sum(today),today.length+' listings · chair units')
- $('#finding').textContent=(feed.tender_review_by||feed.review_by)<=todayIST()?'Tender research has expired. Refresh the source list before acting.':!list.length?'No active tenders are available to this account.':cities[0][0]+' accounts for '+Math.round(cities[0][1]*100/sum(list))+'% of listed chairs. Check the required categories and delivery terms before prioritising a bid.'
- panel('Where demand is concentrated','Top five districts by chairs · Select a district',cities.slice(0,5),(r,n)=>r.city===n)
- panel('Closing calendar','Next five closing dates by chairs · Select a date',roll(list.map(r=>[r.day,r.n])).sort((a,b)=>a[0].localeCompare(b[0])).slice(0,5),(r,n)=>r.day===n)
+ metric('Mixed lots',list.length-only.length,'Check bundle eligibility')
+ metric('Closing today',today.length,'Tender deadlines · IST')
+ $('#finding').textContent=(feed.tender_review_by||feed.review_by)<=todayIST()?'Tender research has expired. Refresh the source list before acting.':!list.length?'No active tenders are available to this account.':'Mixed lots are excluded from chair-only volume. Check delivery terms before bidding.'
+ if(only.length)panel('Chair-only volume','Units by district',roll(only.map(r=>[r.city,r.n])).slice(0,5),(r,n)=>r.kind===1&&r.city===n)
+ panel('Closing calendar','Next five dates by tender count',roll(list.map(r=>[r.day,1])).sort((a,b)=>a[0].localeCompare(b[0])).slice(0,5),(r,n)=>r.day===n)
  $('#notice').textContent=!(feed.tender_review_by||feed.review_by)?'Awaiting first research sync.':'Deadlines reflect the snapshot in IST. Source review due '+(feed.tender_review_by||feed.review_by)+'. Verify amendments and eligibility on GeM before acting.'
  }else if(jobs){
  const loc=roll(list.flatMap(r=>r.parts));if(!loc.length)loc.push(['No location',0])
  const delta=feed.previous_total==null?null:sum(list)-feed.previous_total
  metric('Job listings',sum(list),delta==null?'India coverage':(delta>0?'+':'')+fmt(delta)+' since yesterday')
- metric('Boards checked',list.length,'Daily coverage')
- metric('Active boards',list.filter(r=>r.n>0).length,'At least one role')
- metric('Top location',loc[0][1],loc[0][0]+' · roles')
+ metric('Employers hiring',list.filter(r=>r.n>0).length,'With open roles')
+ metric('Largest location group',loc[0][1],loc[0][0]+' · roles')
  $('#finding').textContent=loc[0][0]+' accounts for '+Math.round(100*loc[0][1]/Math.max(sum(list),1))+'% of tracked roles. Check for an office move or new lease before treating hiring as a furniture opportunity.'
  panel('Hiring by location','Top five · Select to see employers with roles here',loc.slice(0,5),(r,n)=>r.parts.some(x=>x[0]===n))
  panel('Largest hiring boards','Top five · India listings',roll(list.map(r=>[r.name,r.n])).slice(0,5),(r,n)=>r.name===n)
@@ -531,10 +657,31 @@ function render(){
  $('#records').replaceChildren(...visible)
  $('#count').textContent=(filter?filter.name+' · ':'')+visible.length+' of '+list.length+(tender?' listings · '+fmt(sum(visible))+' chairs':' records')+(visible.length?'':' · Reset to clear filters')
 }
+function slide(record){
+ const summary=record.querySelector('summary')
+ const help=node(record,'button','Guided tour');help.className='detailGuide';help.onclick=()=>$('#guide').click()
+ const close=node(record,'button','Close  ×');close.className='dismiss'
+ const dismiss=()=>{record.open=false;summary.focus({preventScroll:true})}
+ close.onclick=dismiss
+ record.onkeydown=e=>{if(e.key==='Escape')dismiss()}
+ record.ontoggle=()=>{
+   if(!record.open||!record.isConnected)return
+   for(const other of all('#records details[open]'))if(other!==record)other.open=false
+   record.scrollTop=0
+   close.focus({preventScroll:true})
+ }
+}
 function choose(b){
  tab=b.textContent
  $('h1').textContent=tab
  tabs.forEach(t=>t.setAttribute('aria-pressed',b===t))
+ if(feed.version===2){
+   const group=Object.keys(viewGroups).find(k=>viewGroups[k].includes(tab))
+   const sub=$('#subnav')
+   for(const t of sub.children)t.hidden=!viewGroups[group]?.includes(t.textContent)
+   for(const t of all('nav button'))t.setAttribute('aria-pressed',t.textContent===(group||tab))
+   sub.hidden=!group
+ }
  const switcher=$('#chartSwitch')
  if(switcher){
    switcher.hidden=!['Overview','Predictive','Partners'].includes(tab)
@@ -631,7 +778,9 @@ function controls(r,t){
 }
 function populate(){
  rows.length=0
- $('#stamp').textContent=feed.actor+' · '+(feed.observed?local(feed.observed):'Awaiting first sync')+(Date.now()-Date.parse(feed.observed)>36*3600000?' · Stale sync':'')
+ const fresh=feed.observed&&Date.now()-Date.parse(feed.observed)<=36*3600000
+ $('#stamp').classList.toggle('fresh',!!fresh)
+ $('#stamp').textContent=(fresh?'Synced · ':'')+feed.actor+' · '+(feed.observed?local(feed.observed):'Awaiting first sync')+(Date.now()-Date.parse(feed.observed)>36*3600000?' · Stale sync':'')
  for(const t of feed.tenders){
   if((t.kind&&t.kind!=='Direct')||!active(t))continue
   const deadline=t.deadline||t.close
@@ -643,6 +792,7 @@ function populate(){
   r.priority=t.score??((t.chair_only?40:0)+(t.document?15:0)+Math.min(25,Math.round(Math.log2(1+t.units)*3))+Math.min(20,days*5))
   const badge=node(r.querySelector('summary span'),'small',(t.chair_only?'Chair only':'Mixed lot')+' · '+(t.document?'Document linked':'Check source')+' · '+(ready(t)?'Sales Ready':t.review?.label||t.history[0]?.stage||'Open'))
   badge.className='signal'
+  if(t.kind)slide(r)
   if(!t.kind)node(r.box,'small',t.points?t.band+' · '+Object.entries(t.points).map(([k,v])=>k+' '+v).join(' / '):'Review priority '+r.priority+'/100 · Chair fit 40, document 15, quantity up to 25 and preparation time up to 20. This ranks research effort, not purchase probability.')
   controls(r,t)
  }
@@ -679,8 +829,19 @@ if(feed.version===2){
  const nav=$('nav')
  const buttons=routes.map(label=>node(nav,'button',label))
  for(const b of buttons)b.onclick=()=>choose(b)
- nav.replaceChildren(buttons[0],tabs[0],...buttons.slice(1),...tabs.slice(1))
  tabs.push(...buttons)
+ const sub=node($('main'),'div','');sub.id='subnav';$('header').after(sub)
+ const byName=name=>tabs.find(b=>b.textContent===name)
+ nav.replaceChildren()
+ for(const name of ['Overview','Opportunities','Intelligence','Partners','My Pipeline']){
+   if(!viewGroups[name]){nav.append(byName(name));continue}
+   const primary=node(nav,'button',name)
+   const names=viewGroups[name]
+   icon(primary,names[0])
+   primary.onclick=()=>choose(byName(names[0]))
+   for(const n of names)sub.append(byName(n))
+ }
+ if(feed.observed)visit()
  choose(buttons[0])
 }else choose(tabs[0])
 for(const b of tabs)icon(b,b.textContent)
@@ -692,20 +853,20 @@ function setupTour(){
  $('#replay').onclick=()=>{if(feed.observed)replay()}
  const viewer=feed.role==='viewer'
  const steps=[
-   ['Overview','#kpis','Read the market at a glance','Signals counts open records. Last 7 days counts recent evidence. Listed value estimates chair-only orders at ₹8,000 per chair.'],
-   ['Overview','.charts','Find a concentration','Select a bar to narrow the register by city or signal. On a phone, tap Show charts first.'],
+   ['Overview','#kpis','Read the market at a glance','Accounts counts distinct buyer names. Where available, the estimate uses chair-only units. Select the price to change it.'],
+   ['Overview','#actions','Start with priority actions','Review due follow-ups, urgent bids and strong signals. Select a district to filter chair-only tenders. On mobile, tap Show charts first.'],
    ['Overview','.tools','Find the right account','Search by company, city or signal. Switch the sort order to see recent evidence first. Reset clears your filters.'],
    ['Overview','#records summary','Inspect an opportunity','Open a row for the next step. Evidence links to the source. Score explains the ranking. A high score alone never confirms demand.'],
    ['Tenders','#records summary','Review a live bid','Check the closing date and open the GeM document. For a mixed lot, confirm that chairs can be supplied separately.'],
    ['Predictive','#records summary','Spot early demand','Look for leases, hiring and new locations. Confirm who is furnishing the space before estimating an order.'],
    ['Partners','#records summary','Explore channel partners','Use Locations & sources to check an operator. A listing confirms a public reference, not a purchase or partnership.'],
-   ['Markets','.charts','Check market coverage','Compare industries and activity dates. Source health shows unavailable feeds so you can distinguish missing data from zero matches.'],
+   ['Markets','.charts','Check market coverage','Check geographic value and publication dates when available. Source health shows unavailable feeds so you can distinguish missing data from zero matches.'],
    ['Watchlist','#title','Save a shortlist',viewer?'This is a read-only account. Reviewers can use Save to track an opportunity privately.':'Save bookmarks a record for you. It stays available to other analysts until someone claims the buyer.'],
    ['Pipeline','#kpis','Understand ownership',viewer?'Reviewers see their assigned opportunities here. Claiming a buyer never sends a message.':'Claim buyer moves all open records for that buyer to your Pipeline. Use Qualify to confirm evidence and Outcome to log progress. No outreach is sent.'],
    ['Projects','#title','Research a workspace','Check the project source and next question. A managed workspace might already include furniture.'],
    ['Hiring','#kpis','Interpret hiring activity','Open an employer to compare locations. A vacancy is a clue, not a chair order. Finish returns you to your starting view.']
  ]
- const key=userId?'radar.tour.v1.'+userId:null
+ const key=userId?'radar.tour.v2.'+userId:null
  const tour=node(document.body,'dialog','')
  tour.id='radarTour'
  tour.setAttribute('aria-labelledby','tourTitle')
@@ -740,7 +901,7 @@ function setupTour(){
    if(name==='Overview'&&index===1)$('.charts').classList.remove('compact')
    if(name==='Overview'&&index!==1&&prior.mobileCharts)$('.charts').classList.add('compact')
    target=$(selector)
-   if(!target?.offsetHeight)target=button||$('header')
+   if(!target?.offsetHeight)target=button?.offsetHeight?button:$('header')
    button?.scrollIntoView({block:'nearest',inline:'nearest'})
    const rect=target.getBoundingClientRect()
    window.scrollTo(0,Math.max(0,window.scrollY+rect.top-(index===0?125:30)))
@@ -773,7 +934,7 @@ function setupTour(){
      window.scrollTo(0,prior.scroll)
      prior=null
    }
-   launch.focus({preventScroll:true})
+   ($('#records details[open] .dismiss')||launch).focus({preventScroll:true})
  }
  function open(){
    if(tour.open||busy)return

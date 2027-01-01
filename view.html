@@ -209,12 +209,112 @@ header canvas{width:58%;right:14%;opacity:.75}
  #radarTour{padding:15px 17px}
 }
 @media(max-width:375px){#stamp{max-width:195px}}
+nav button:nth-child(5){margin-top:0}
+#subnav{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+#subnav button{display:flex;align-items:center;gap:7px;padding:8px 13px}
+#subnav button[aria-pressed=true],.pricing button:first-of-type{background:var(--mint);color:#071b19}
+#subnav svg{width:15px;height:15px}
+#stamp:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb56c;margin-right:6px}
+#stamp.fresh:before{background:var(--mint);box-shadow:0 0 10px #56efab99}
+header canvas{opacity:.38}
+#kpis:has(.hero){grid-template-columns:1.85fr repeat(3,minmax(0,1fr))}
+#kpis:has(.hero):has(article:nth-child(5)){grid-template-columns:1.85fr repeat(4,minmax(0,1fr))}
+#kpis article{isolation:isolate;display:flex;flex-direction:column;justify-content:center}
+#kpis article strong{font-size:clamp(31px,3.2vw,49px);font-weight:580}
+#kpis article:has(.accessibleValue):after{opacity:.24;height:2px}
+#kpis.counting article:has(.accessibleValue):after{opacity:1;height:4px}
+#kpis article.hero{background:radial-gradient(ellipse at 98% 48%,#164f49,transparent 69%),linear-gradient(125deg,#0d302c,#091e26);border-color:#266356}
+#kpis .hero strong{font-size:clamp(42px,4vw,68px);line-height:1.05;letter-spacing:-.065em;color:#99ffda;text-shadow:0 0 34px #47efbd47}
+.hero>svg{display:none}
+.hero button{align-self:flex-start;margin-top:9px;font-size:12px;padding:3px 9px;color:#aeffe0;background:#0c2d2a;border:1px solid #3e7966}
+.hero small{color:#d0f6ec!important}
+.sonar{position:absolute;width:235px;aspect-ratio:1;right:-98px;top:50%;margin-top:-117px;z-index:-1;border-radius:50%;background:repeating-radial-gradient(closest-side,transparent 0 22px,#77ffce42 23px,transparent 24px);mask-image:linear-gradient(90deg,transparent,#000 40%)}
+.sonar:before{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 300deg,transparent 268deg,#52ffc454 357deg,#b1ffe9 360deg)}
+.sonar i{position:absolute;border-radius:50%;width:6px;height:6px;background:#98ffda;box-shadow:0 0 12px 3px #67ffbc7a;left:35%;top:37%}
+.sonar i:nth-child(2){left:24%;top:63%}.sonar i:nth-child(3){left:40%;top:81%}
+.pricing{max-width:385px;padding:24px}
+.pricing label,.pricing input{display:block;margin:12px 0;width:100%}
+.pricing button{margin:14px 8px 0 0}
+.charts .panel:only-child,.charts .panel:last-child:nth-child(odd){grid-column:1/-1}
+.focusList button,.rank button{width:100%;background:none;border:0;border-top:1px solid var(--edge);border-radius:0;display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;padding:10px 0;font-size:14px}
+.focusList button:hover,.rank button:hover{color:var(--mint);background:#14252b}
+.focusList button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.focusList button small{margin:2px 0 0;overflow:hidden;text-overflow:ellipsis}
+.focusList b{font-size:11px;padding:4px 9px;color:var(--mint);background:#12352f;border-radius:7px}
+.urgent{color:#ffd49e!important;background:#462b19!important}
+.geo>div{display:flex;align-items:center;gap:16px}
+.rank{flex:1;max-height:176px;overflow:auto;min-width:0}
+.rank button{font-size:13px;overflow-wrap:anywhere;padding:8px 0}
+.rank b{color:var(--mint);font-weight:540;white-space:nowrap}
+.map{position:relative;width:42%;max-width:215px;aspect-ratio:32/31;background:radial-gradient(closest-side,#1c3c43,transparent)}
+/* Mainland dot mask simplified from Natural Earth 1:110m public-domain data. */
+.map:before{content:'';position:absolute;inset:0;background:radial-gradient(circle,#6895a6 1.15px,transparent 1.3px) 0 0 / 4px 4px;clip-path:polygon(97.9% 28.2%,98.1% 29.4%,97.0% 30.0%,97.3% 32.0%,95.1% 31.4%,91.0% 33.6%,91.1% 35.5%,89.4% 38.2%,89.2% 39.8%,87.8% 42.4%,85.4% 41.7%,85.3% 45.0%,84.6% 46.1%,84.9% 47.5%,83.4% 48.3%,81.7% 43.1%,80.8% 43.1%,80.3% 45.2%,78.6% 43.5%,79.6% 41.7%,81.0% 41.5%,82.4% 38.8%,80.6% 38.2%,77.7% 38.3%,74.8% 37.8%,74.5% 35.6%,73.0% 35.4%,70.5% 34.0%,69.4% 36.2%,71.7% 37.9%,69.7% 39.1%,69.0% 40.3%,70.9% 41.2%,70.4% 43.1%,71.5% 45.6%,72.0% 48.2%,71.5% 49.4%,69.4% 49.3%,65.5% 50.0%,65.7% 52.4%,64.1% 54.3%,59.6% 56.5%,56.1% 60.3%,53.7% 62.4%,50.6% 64.5%,50.6% 65.9%,49.0% 66.7%,46.2% 67.9%,44.8% 68.1%,43.8% 70.5%,44.5% 74.7%,44.6% 77.4%,43.3% 80.5%,43.3% 85.9%,41.7% 86.1%,40.3% 88.6%,41.2% 89.6%,38.4% 90.5%,37.3% 92.7%,36.1% 93.7%,33.1% 90.6%,31.7% 86.1%,30.5% 82.9%,29.4% 81.4%,27.7% 78.3%,26.9% 74.2%,26.4% 72.2%,23.5% 67.8%,22.2% 61.5%,21.3% 57.4%,21.3% 53.5%,20.7% 50.5%,16.2% 52.4%,14.0% 52.0%,9.9% 48.1%,11.4% 46.9%,10.5% 45.7%,6.8% 42.9%,8.9% 40.8%,15.8% 40.8%,15.1% 38.0%,13.4% 36.4%,13.0% 33.9%,11.0% 32.4%,14.4% 29.1%,18.1% 29.3%,21.3% 25.9%,23.3% 22.7%,26.3% 19.4%,26.3% 17.1%,28.9% 15.3%,26.4% 13.7%,25.3% 11.5%,24.2% 8.7%,25.8% 7.3%,30.5% 8.0%,34.0% 7.6%,37.0% 4.9%,40.4% 8.6%,40.0% 11.3%,41.3% 12.9%,41.2% 14.6%,38.9% 14.1%,39.8% 17.7%,42.9% 19.7%,47.2% 22.0%,45.2% 23.5%,44.0% 26.5%,47.1% 27.7%,50.0% 29.3%,54.1% 31.1%,58.4% 31.5%,60.2% 33.1%,62.6% 33.4%,66.3% 34.2%,68.9% 34.1%,69.3% 32.9%,68.9% 30.8%,69.1% 29.4%,71.0% 28.8%,71.3% 31.3%,71.4% 31.9%,74.2% 33.2%,76.2% 32.7%,78.8% 32.9%,81.4% 32.8%,81.6% 30.8%,80.3% 29.8%,82.8% 29.4%,85.7% 27.0%,89.3% 24.9%,91.9% 25.7%,94.1% 24.3%,95.6% 26.4%,94.5% 27.7%,97.9% 28.2%)}
+.map button{position:absolute;transform:translate(-50%,-50%);min-width:0;min-height:0;aspect-ratio:1;border:1px solid #88fbd3;box-shadow:0 0 13px #62f4cf7a;background:#32e2ab99;border-radius:50%;padding:0}
+.map button:hover,.map button:focus-visible{z-index:1;background:white}
+.trend svg{width:100%;max-height:160px}
+.results{display:flex;gap:9px;flex-wrap:wrap}
+.results span{flex:1;min-width:90px;text-transform:capitalize;background:#122632;border-radius:9px;padding:10px;color:#cce1ec}
+.results strong{display:block;font-size:22px;color:var(--mint)}
+#records details:has(.dismiss)[open]{position:fixed;inset:0 0 0 auto;width:min(92vw,500px);margin:0;z-index:15;border-radius:17px 0 0 17px;overflow:auto;background:#101b26;box-shadow:-20px 0 70px #0009;padding-top:58px}
+.dismiss{position:absolute;top:11px;right:15px}
+.touring #records details:has(.dismiss)[open]{position:static;box-shadow:none;padding-top:0;width:auto}
+.touring .dismiss{display:none}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes enterCard{from{transform:translateY(10px);opacity:0}}
+ @keyframes reveal{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+ @keyframes scan{from{transform:rotate(-260deg)}}
+ @keyframes slideIn{from{transform:translateX(95%)}}
+ #kpis.counting article{animation:enterCard .4s backwards}
+ #kpis.counting article:nth-child(2){animation-delay:.06s}
+ #kpis.counting article:nth-child(3){animation-delay:.12s}
+ #kpis.counting article:nth-child(4){animation-delay:.18s}
+ #kpis.counting .sonar:before{animation:scan 1.45s ease-out}
+ .trend polyline{stroke-dasharray:1;animation:reveal 1.3s ease-out}
+ #records details:has(.dismiss)[open]{animation:slideIn .24s ease-out}
+}
+@media(max-width:1200px){
+ #kpis:has(.hero),#kpis:has(.hero):has(article:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ #kpis:has(.hero):has(article:nth-child(5)){grid-template-columns:repeat(4,minmax(0,1fr))}
+ #kpis .hero{grid-column:1/-1}
+}
+@media(max-width:720px){
+ #kpis:has(.hero):has(article:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #kpis:has(.hero) article:not(.hero){padding:12px 9px;justify-content:flex-start}
+ #kpis:has(.hero) article:not(.hero) small{font-size:11px}
+ #kpis article svg{display:none}
+ #kpis article strong{font-size:28px}
+ #kpis article.hero{padding:17px}
+ #kpis .hero strong{font-size:46px}
+ #subnav button{font-size:12px;padding:7px 8px}
+ .rank button{font-size:12px}
+}
+#actions:empty{display:none}
+#actions{margin-bottom:14px}
+.detailGuide{position:absolute;top:11px;left:15px}
+.touring .detailGuide{display:none}
+.trend svg{height:134px}
+@media(min-width:721px){
+main:has(#actions:not(:empty)):has(.charts .geo){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;align-content:start}
+main:has(#actions:not(:empty)):has(.charts .geo)>*{grid-column:1/-1;min-width:0}
+main:has(#actions:not(:empty)):has(.charts .geo)>#actions{grid-column:1}
+#actions:not(:empty) .focusList{height:100%}
+#actions:not(:empty)~.charts:has(.geo){display:contents}
+#actions:not(:empty)~.charts .geo{grid-column:2;margin-bottom:14px}
+#actions:not(:empty)~.charts .trend{grid-column:1/-1;margin-bottom:18px}
+}
+@media(max-width:720px){#actions{margin-top:14px}.focusList button{padding:7px 0}}
+main:has(.charts:empty) #chartSwitch{display:none}
+.trend rect[role=button]{cursor:pointer}
+.trend rect[role=button]:is(:hover,:focus){fill:#8effdf24}
+#kpis:has(article:nth-child(5)) article:not(.hero) svg{display:none}
+#kpis:has(article:nth-child(5)) article:not(.hero){padding-inline:12px}
+@media(max-width:480px){nav button{font-size:12px;padding:9px 8px}nav button svg{display:none}}
 </style>
 <aside><div id="brand"><svg viewBox="0 0 32 32" fill="none" stroke="#75efc5" stroke-width="1.6" aria-hidden="true"><circle cx="16" cy="16" r="14"/><circle cx="16" cy="16" r="9" opacity=".48"/><path d="M16 16 26 6"/><circle cx="16" cy="16" r="3" fill="#75efc5"/></svg><b>Outscale <span>Radar</span></b></div><div id="team"></div>
 <nav aria-label="Workspace views"><button>Tenders</button><button>Projects</button><button>Hiring</button></nav>
 <button id="logout">Sign out</button></aside>
 <main><header><canvas aria-hidden="true"></canvas><div><small>Market intelligence &nbsp; / &nbsp; India</small><h1>Overview</h1></div><div class="label"><span id="stamp"></span><button id="replay" title="Replay KPI animation" aria-label="Replay KPI animation"></button><button id="refresh" aria-label="Refresh">Refresh</button><button id="guide" aria-label="Guided tour" title="Take the 12-step guided tour">Guided tour</button></div></header><p id="status" role="status"></p>
-<section id="kpis"></section><p id="finding"></p><button id="chartSwitch" hidden>Show charts +</button><section class="charts"></section>
+<section id="kpis"></section><p id="finding"></p><div id="actions"></div><button id="chartSwitch" hidden>Show charts +</button><section class="charts"></section>
 <h2 id="title"></h2><small id="notice"></small>
 <div id="pipeline"></div><div class="tools"><input type="search" aria-label="Search records" placeholder="Search records"><select id="scope" aria-label="Category"><option>All categories</option><option>Chair only</option><option>Check bundle</option><option>Saved</option><option>Mine</option><option>Follow-ups due</option></select><select id="sort" aria-label="Sort records"></select><button id="reset">Reset</button></div>
 <p id="count" aria-live="polite"></p><div id="records"></div></main>
