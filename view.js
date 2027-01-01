@@ -416,7 +416,7 @@ function intelligence(metric){
 // One visible clock per tab. Renders for filters reuse the elapsed time.
 const started=new Map()
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
-const duration=3500
+const duration=1500
 let frame,observer,replay=()=>{}
 function counters(k){
  cancelAnimationFrame(frame)
@@ -437,7 +437,7 @@ function counters(k){
      frame=requestAnimationFrame(tick)
      return
    }
-   if(!started.has(view))started.set(view,now+120)
+   if(!started.has(view))started.set(view,now)
    const elapsed=Math.max(0,Math.min(1,(now-started.get(view))/duration))
    paint(1-Math.pow(1-elapsed,1.5))
    if(elapsed<1)frame=requestAnimationFrame(tick)

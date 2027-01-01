@@ -25,7 +25,7 @@ function reveal(yes){
 document.querySelector('#show').onclick=()=>reveal(get('pass').type==='password')
 
 
-import {dashboard} from './view.js?v=tour1'
+import {dashboard} from './view.js?v=motion2'
 const {url,key}=window.RADAR||{}
 let token='',timer
 const page=new URL('.',location.href).href
@@ -71,7 +71,7 @@ get('entry').onsubmit=async event=>{
   token=auth.access_token
   timer=setTimeout(()=>exit('Session expired. Sign in to continue.'),auth.expires_in*1000)
   const feed=await rpc('radar_read')
-  const view=await fetch('./view.html?v=tour1',{redirect:'error',cache:'no-store'})
+  const view=await fetch('./view.html?v=motion2',{redirect:'error',cache:'no-store'})
   if(!view.ok)throw Error()
   const layout=await view.text()
   observer.disconnect();document.getElementById('loginStyle').remove()
