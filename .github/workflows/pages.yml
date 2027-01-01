@@ -1,7 +1,5 @@
-name: Deploy Radar frontend
+name: Optional deployment for Actions mode
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

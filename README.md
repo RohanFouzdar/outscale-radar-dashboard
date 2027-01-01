@@ -4,7 +4,9 @@ The static frontend uses Supabase Auth. Sign in with your approved reviewer emai
 
 ## GitHub Pages
 
-Choose GitHub Actions as the Pages source. Set repository variables `RADAR_SUPABASE_URL` and `RADAR_SUPABASE_PUBLISHABLE_KEY` to the hosted project URL and its public `sb_publishable_` key. Run **Deploy Radar frontend** from Actions. Its deployment summary provides the verified URL.
+[Open Radar](https://rohanfouzdar.github.io/outscale-radar-dashboard/)
+
+Pages publishes the root of main. Set the project URL and public Supabase publishable key in config.js. Sign-in stays disabled until both are present. The optional manual workflow is only for switching to Actions mode, which uses RADAR_SUPABASE_URL and RADAR_SUPABASE_PUBLISHABLE_KEY repository variables instead.
 
 Keep all records, contact details, credentials, secret keys and backend code outside this repository. Dashboard access requires database approval even after successful login. Sign out on shared devices.
 
