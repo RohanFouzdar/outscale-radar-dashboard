@@ -308,15 +308,16 @@ function intelligence(metric){
    metric('Assigned',items.length,'My open records')
    metric('Contacted',count(contacted),'Including meetings')
    metric('Meetings',count(met),'Explicitly scheduled')
-   metric('Meeting rate',count(contacted)?Math.round(100*count(met)/count(contacted))+'%':'—','Of contacted records')
+   metric('Meeting rate',count(contacted)?Math.round(100*count(met)/count(contacted)):null,'Of contacted records',v=>v+'%')
    headline.textContent='Your active assignments. Record an outcome to update the next step. Terminal outcomes close the record for everyone.'
    group('Current stage','Your latest recorded outcome',t=>[stage(t)])
    group('Review by score','Open assignments by priority',t=>[t.band])
  }else{
    metric('Signals',items.length,'Active research records')
    metric('Last 7 days',count(t=>t.events.some(recent)),'Recent evidence')
-   metric('Sales Ready',count(ready),'My confirmed records')
-   metric('Listed value',valuation?'₹'+(valuation*8000/100000).toLocaleString('en-IN',{maximumFractionDigits:1})+'L':'—','Chair-only units × ₹8,000')
+   const confirmed=count(ready)
+   if(confirmed)metric('Sales Ready',confirmed,'My confirmed records')
+   metric('Listed value',valuation?Math.round(valuation*0.8):null,'Chair-only units × ₹8,000',v=>'₹'+fmt(v/10)+'L')
    headline.textContent=markets?'Explore where signals cluster. One opportunity can have multiple evidence types.':
      'Review '+count(t=>t.kind==='Direct')+' tenders and '+count(t=>t.kind==='Predictive')+' early signals. Value excludes mixed lots.'
    if(markets){
@@ -360,7 +361,8 @@ function intelligence(metric){
    pipeline?Object.fromEntries([...new Set(items.map(stage))].map(s=>[s,t=>stage(t)===s])):
    {'Direct':t=>t.kind==='Direct','Predictive':t=>t.kind==='Predictive','High priority':t=>t.score>=70,'Low priority':t=>t.band==='Low','Reviewed':reviewed}
  if(!partners){
-   choices['Sales Ready']=ready
+   if(items.some(ready))choices['Sales Ready']=ready
+   else delete choices['Sales Ready']
    choices['Check BIS fit']=t=>t.review?.label==='Check BIS fit'
    choices['Mixed lot']=t=>t.review?.label==='Mixed lot'
    choices['Context only']=t=>t.review&&!t.review.eligible
@@ -373,7 +375,7 @@ function intelligence(metric){
  node(extra,'option','More filters').value=''
  extra.onchange=()=>{lane=extra.value||'All';limit=30;render()}
  for(const [label,test] of Object.entries(lanes)){
-   if(!count(test)&&label!=='All'&&label!=='Sales Ready'&&label!==lane)continue
+   if(!count(test)&&label!=='All'&&label!==lane)continue
    if(!partners&&!pipeline&&!['Priority queue','All','Direct','Predictive','Sales Ready','Mine'].includes(label)){
      node(extra,'option',label+' · '+count(test)).value=label
      continue
@@ -409,6 +411,44 @@ function intelligence(metric){
  if(visible.length>limit)action(records,'Show more',()=>{limit+=30;render()})
 }
 
+// Keep one clock per view so search and filter renders preserve progress.
+const started=new Map()
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+const duration=3500
+let frame
+function counters(k){
+ cancelAnimationFrame(frame)
+ if(!started.has(tab))started.set(tab,motion.matches?-Infinity:performance.now())
+ const start=started.get(tab)
+ const counters=[]
+ function tick(){
+   if(!k.isConnected)return
+   const elapsed=motion.matches?1:Math.min(1,(performance.now()-start)/duration)
+   const progress=elapsed*(2-elapsed)
+   k.style.setProperty('--progress',progress)
+   for(const {element,target,format,min} of counters){
+     const value=elapsed===1?target:Math.max(min,Math.floor(target*progress))
+     const text=format(value)
+     if(element.textContent!==text)element.textContent=text
+   }
+   if(elapsed<1)frame=requestAnimationFrame(tick)
+ }
+ queueMicrotask(tick)
+ return (label,target,desc,format=fmt)=>{
+   const card=node(k,'article','')
+   icon(card,label==='Listed value'?'Value':['Predictive','Markets','Ready','Value'][k.children.length-1])
+   node(card,'small',label)
+   const final=target==null?'—':format(target)
+   const element=node(card,'strong',final)
+   if(target>0){
+     element.setAttribute('aria-hidden','true')
+     node(card,'span',final).className='accessibleValue'
+     counters.push({element,target,format,min:label==='Sales Ready'?1:0})
+   }
+   node(card,'small',desc)
+ }
+}
+
 function render(){
  let tender=tab==='Tenders',jobs=tab==='Hiring',list=rows.filter(r=>r.dataset.group===tab)
  const k=$('#kpis');k.replaceChildren();$('.charts').replaceChildren()
@@ -421,7 +461,7 @@ function render(){
   return
  }
  $('.tools').hidden=false
- const metric=(label,n,desc)=>{let a=node(k,'article','');icon(a,['Predictive','Markets','Ready','Value'][k.children.length-1]);node(a,'small',label);node(a,'strong',fmt(n));node(a,'small',desc)}
+ const metric=counters(k)
   k.style.gridTemplateColumns=tab==='Projects'?'1fr 1fr':'';const cities=roll(list.map(r=>[r.city,r.n]))
  if(marketTab())return intelligence(metric)
  if(tender){
