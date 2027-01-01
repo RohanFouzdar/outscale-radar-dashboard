@@ -231,10 +231,15 @@ function intelligence(metric){
      if(d.other)link(box,'Additional name match',d.other)
      for(const m of matches(t))link(box,m.city+' · '+m.events[0].signal,m.source)
    }
+   if(t.capacity){
+     const c=t.capacity
+     node(box,'p',fmt(c.sqft)+' sq ft · '+fmt(c.low)+'–'+fmt(c.high)+' possible workstations')
+     node(box,'small','Illustrative planning range at 100–150 sq ft per desk. Seating orders remain unconfirmed. Excluded from estimated value and score.')
+   }
    if(t.next)node(box,'p',t.next)
-   if(t.kind==='Predictive')node(box,'small','Purchase timing and quantity unconfirmed · next evidence review by '+t.close.slice(0,10))
+   if(t.kind==='Predictive')node(box,'small','Purchase timing and quantity unconfirmed · evidence expires '+(t.evidence_until||t.close.slice(0,10)))
    if(t.role)node(box,'small','Suggested function · '+t.role)
-   if(t.route)link(box,'Business route checked '+t.route.checked,t.route.url)
+   if(t.route)link(box,(t.route.kind||'Business route')+' · checked '+t.route.checked,t.route.url)
    if(t.kind==='Direct')node(box,'p',fmt(t.units)+' listed chairs · closes '+local(t.deadline||t.close))
    controls({box},t)
  }
