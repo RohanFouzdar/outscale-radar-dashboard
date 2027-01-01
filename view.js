@@ -101,13 +101,84 @@ function outcomePanel(){
    select.onchange=draw;draw()
  }
 }
+const approvalTag='[Radar:Sales Ready] '
+function proofOf(h){
+ if(h?.stage!=='accepted'||!h.reason.startsWith(approvalTag))return null
+ try{return JSON.parse(h.reason.slice(approvalTag.length))}catch{return null}
+}
+function ready(t){
+ if(!t.mine||!t.review?.eligible||!active(t)||feed.role==='viewer')return false
+ const last=t.history.find(h=>proofOf(h)||h.stage==='deferred'||stageOf(h)==='Review reopened')
+ const proof=proofOf(last)
+ return !!proof&&proof.revision===t.review.revision&&Date.now()<Date.parse(last.logged)+7*86400000
+}
+function showReview(box,t){
+ const review=t.review
+ if(!review)return
+ const pane=node(box,'section','');pane.className='checklist'
+ node(pane,'h3',ready(t)?'Sales Ready · reviewer confirmed':review.label)
+ const specs=t.requirements
+ if(specs){
+   const fields=[['Delivery',specs.days?.length?specs.days.join(' / ')+' days':null],['BIS',specs.bis?.join(', ')],
+     ['Back',specs.back?.join(', ')],['Upholstery',specs.fabric?.join(', ')],['Experience',specs.experience_years?specs.experience_years+' years':null],
+     ['Bidder turnover',specs.min_bidder_turnover?'₹'+fmt(specs.min_bidder_turnover):null],
+     ['OEM turnover',specs.oem_turnover?'₹'+fmt(specs.oem_turnover):null]]
+   node(pane,'small',fields.filter(([,v])=>v).map(([k,v])=>k+' · '+v).join('   /   '))
+   node(pane,'small','Listing matched '+t.listing_checked+' · Check the current GeM document before bidding.')
+ }
+ if(t.website)link(pane,'Company reference',t.website)
+ if(!review.eligible){node(pane,'p','Hold for additional evidence. This record cannot be marked Sales Ready.');return}
+ if(feed.role==='viewer')return
+ if(!t.mine){node(pane,'small','Only the assigned reviewer can confirm readiness.');return}
+ if(ready(t)){
+   node(pane,'small','Valid for up to seven days while the evidence and opportunity remain current.')
+   action(pane,'Reopen review',()=>sync('outcome',t,{stage:'deferred',request_id:crypto.randomUUID(),reason:'[Radar:Review reopened] Recheck before proceeding'}))
+   return
+ }
+ const form=node(pane,'form','')
+ node(form,'small','Confirm each point from current evidence. No messages will be sent.')
+ const checks=[['need','Open seating requirement and buying window confirmed'],['access','Purchasing authority and submission route verified'],['fit','Product, quantity, delivery and supplier eligibility checked'],['permitted','Account exclusions and contact permissions checked']]
+ if(t.kind==='Direct'&&!t.chair_only)checks.push(['bundle','Full bundle feasible or a separate chair lot is permitted'])
+ for(const [name,label] of checks){
+   const wrap=node(form,'label',''),check=node(wrap,'input','')
+   check.type='checkbox';check.name=name;check.required=true
+   node(wrap,'span',label)
+ }
+ const source=node(form,'input','');source.type='url';source.required=true;source.maxLength=190
+ source.placeholder='Evidence URL · https://';source.setAttribute('aria-label','Qualification source')
+ if(t.kind==='Direct')source.value=t.document
+ const note=node(form,'textarea','');note.required=true;note.minLength=12;note.maxLength=130
+ note.placeholder='Confirmed need, buyer function and next step. Omit personal information.'
+ note.setAttribute('aria-label','Qualification evidence')
+ const message=node(form,'small','');message.setAttribute('role','status')
+ node(form,'button','Confirm Sales Ready')
+ const id=crypto.randomUUID()
+ form.onsubmit=e=>{
+   e.preventDefault()
+   if(!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}([/?#]\S*)?$/i.test(source.value)||note.value.trim().length<12){
+     message.textContent='Enter a public HTTPS reference and at least 12 characters of evidence.';return
+   }
+   const data={revision:review.revision,source:source.value,note:note.value.trim()}
+   for(const [name] of checks)data[name]=form.elements.namedItem(name).checked
+   const reason=approvalTag+JSON.stringify(data)
+   if(reason.length>500){message.textContent='Shorten the note or source URL.';return}
+   sync('outcome',t,{request_id:id,stage:'accepted',reason})
+ }
+}
+function showOutcome(box,h){
+ const proof=proofOf(h)
+ const text=proof?proof.note:h.reason.replace(/^\[Radar:[^\]]+\] /,'')
+ const line=node(box,'p',local(h.logged)+' · '+(stageOf(h)||h.stage)+' · '+text+' ')
+ if(proof)link(line,'Review evidence',proof.source)
+}
+
 function intelligence(metric){
  const partners=tab==='Partners',markets=tab==='Markets',pipeline=tab==='Pipeline'
  const allItems=feed.tenders.filter(active)
  const research=allItems.filter(t=>t.kind!=='Partner')
  const directory=allItems.filter(t=>t.kind==='Partner')
  const matches=t=>research.filter(r=>r.partner===t.buyer)
- const stage=t=>stageOf(t.history[0])||(t.mine?'Assigned':'Open')
+ const stage=t=>proofOf(t.history[0])?(ready(t)?'Sales Ready':'Recheck'):stageOf(t.history[0])||(t.mine?'Assigned':'Open')
  const reviewed=t=>t.history.length>0
  const met=t=>t.history.some(h=>stageOf(h)==='Meeting scheduled')
  const contacted=t=>met(t)||t.history.some(h=>['Contacted','Proposal submitted','Won'].includes(stageOf(h)))
@@ -146,7 +217,7 @@ function intelligence(metric){
  }else{
    metric('Signals',items.length,'Active research records')
    metric('Last 7 days',count(t=>t.events.some(recent)),'Recent evidence')
-   metric('High priority',count(t=>t.score>=70),'Research score ≥ 70')
+   metric('Sales Ready',count(ready),'My confirmed records')
    metric('Listed value',valuation?'₹'+(valuation*8000/100000).toLocaleString('en-IN',{maximumFractionDigits:1})+'L':'—','Chair-only units × ₹8,000')
    headline.textContent=markets?'Explore where signals cluster. One opportunity can have multiple evidence types.':
      'Review '+count(t=>t.kind==='Direct')+' open tenders and '+count(t=>t.kind==='Predictive')+' early signals. Estimated value excludes mixed lots and unconfirmed capacity.'
@@ -190,18 +261,24 @@ function intelligence(metric){
  const choices=partners?{'Same city':t=>Object.keys(t.directory.matches||{}).length,'With signals':t=>matches(t).length,'Official source':t=>t.directory.verified,'Listing checked':t=>t.directory.listing,'Needs checks':t=>!t.directory.verified&&!t.directory.listing}:
    pipeline?Object.fromEntries([...new Set(items.map(stage))].map(s=>[s,t=>stage(t)===s])):
    {'Direct':t=>t.kind==='Direct','Predictive':t=>t.kind==='Predictive','High priority':t=>t.score>=70,'Low priority':t=>t.band==='Low','Reviewed':reviewed}
+ if(!partners){
+   choices['Sales Ready']=ready
+   choices['Check BIS fit']=t=>t.review?.label==='Check BIS fit'
+   choices['Mixed lot']=t=>t.review?.label==='Mixed lot'
+   choices['Context only']=t=>t.review&&!t.review.eligible
+ }
  const lanes={...(tab==='Overview'?{'Priority queue':t=>t.score>=30}:{}),'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
  if(!Object.hasOwn(lanes,lane))lane='All'
  const bar=$('#pipeline');bar.replaceChildren()
  for(const [label,test] of Object.entries(lanes)){
-   if(!count(test)&&label!=='All'&&label!==lane)continue
+   if(!count(test)&&label!=='All'&&label!=='Sales Ready'&&label!==lane)continue
    const b=node(bar,'button',label+' · '+count(test))
    b.setAttribute('aria-pressed',lane===label)
    b.onclick=()=>{lane=label;limit=30;render()}
  }
  const term=q.value.toLowerCase().trim()
  const visible=items.filter(t=>(lanes[lane](t)||(lane==='Priority queue'&&term))&&(!filter||filter.match(t))&&
-   [t.buyer,t.city,t.bid,t.industry,t.role,stage(t),...signals(t)].join(' ').toLowerCase().includes(term))
+   [t.buyer,t.city,t.bid,t.industry,t.role,t.review?.label,stage(t),...signals(t)].join(' ').toLowerCase().includes(term))
  const latest=t=>t.events.map(e=>e.date).sort().at(-1)||''
  visible.sort((a,b)=>sort.value==='Name A–Z'?a.buyer.localeCompare(b.buyer):
     sort.value==='Latest evidence'?latest(b).localeCompare(latest(a)):
@@ -212,7 +289,7 @@ function intelligence(metric){
  for(const t of visible.slice(0,limit)){
    const r=node(records,'details',''),summary=node(r,'summary','')
    const left=node(summary,'span',t.buyer)
-   node(left,'small',[t.city,t.directory?t.industry:signals(t).join(' + '),stage(t),t.saved?'Saved':'',t.due?'Due '+t.due:''].filter(Boolean).join(' · '))
+   node(left,'small',[t.city,t.directory?t.industry:signals(t).join(' + '),stage(t),ready(t)?'':t.review?.label,t.saved?'Saved':'',t.due?'Due '+t.due:''].filter(Boolean).join(' · '))
    const badge=node(summary,'b',t.directory?(matches(t).length?'Project signal':t.directory.verified?'Official':t.directory.listing?'Listed':'Review'):t.score+' / 100')
    badge.className='rating '+(t.score>=70?'high':'')
    const box=node(r,'div','')
@@ -323,7 +400,7 @@ $('#reset').onclick=()=>choose(tabs.find(b=>b.textContent===tab))
 
 const todayIST=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date())
 const local=stamp=>new Date(stamp).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST'
-let busy=false
+let busy=false,refreshCutoffs=()=>{}
 async function sync(command,item,payload={}){
  if(busy)return
  busy=true
@@ -335,7 +412,8 @@ async function sync(command,item,payload={}){
   if(feed.role!==initial.role||feed.version!==initial.version)return mount(feed)
   populate()
   render()
-  status.textContent=command?'Changes saved.':'Dashboard refreshed.'
+  refreshCutoffs()
+  status.textContent=command==='claim'?'Buyer assigned to you. Find their open records in Pipeline. No message was sent.':command?'Changes saved.':'Dashboard refreshed.'
  }catch(err){status.textContent=err.message+' Refresh to verify the latest state.'}
  finally{busy=false}
 }
@@ -365,10 +443,14 @@ function controls(r,t){
  link(box,'Listing',t.source);link(box,'GeM document',t.document)
  node(box,'p',t.chair_only?'Chair-only specification. Verify delivery terms and seller eligibility before bidding.':'Mixed procurement. Check whether the buyer allows a separate furniture lot.')
  }
+ showReview(box,t)
  if(feed.role==='viewer'||(t.assigned&&!t.mine))return
  const bar=node(box,'div','');bar.className='edit'
  action(bar,t.saved?'Unsave':'Save',()=>sync('save',t,{saved:!t.saved}))
- if(!t.mine){if(feed.role==='sales')return;action(bar,'Claim buyer',()=>sync('claim',t));return}
+ if(!t.mine){if(feed.role==='sales')return;const total=feed.tenders.filter(x=>x.buyer===t.buyer&&active(x)).length
+ action(bar,'Claim buyer',()=>sync('claim',t))
+ node(bar,'small','Assigns '+(total>1?'all '+total+' open records':'this buyer')+' to you in Pipeline. Other analysts will no longer see this buyer in their queue. No outreach is sent.')
+ return}
  const date=node(bar,'input','');date.type='date';date.min=todayIST()
  date.setAttribute('aria-label','Follow-up date')
  date.max=t.close.endsWith('T00:00:00+05:30')?new Date(Date.parse(t.close)-1).toISOString().slice(0,10):t.close.slice(0,10);date.value=t.due||''
@@ -385,7 +467,7 @@ function controls(r,t){
  if(!reason.value.trim())return
  if(['won','lost','wrong_buyer'].includes(code)&&!confirm('This closes the listing for the team. Continue?'))return
  sync('outcome',t,{request_id:id,stage:code,reason:(feed.version===2?'[Radar:'+label+'] ':'')+reason.value.trim()})}
- for(const h of t.history)node(box,'p',local(h.logged)+' · '+(stageOf(h)||h.stage)+' · '+h.reason.replace(/^\[Radar:[^\]]+\] /,''))
+ for(const h of t.history)showOutcome(box,h)
 }
 function populate(){
  rows.length=0
@@ -399,7 +481,7 @@ function populate(){
   const r=row('Tenders',t.buyer,t.city,caption,t.units,t.units+' chairs')
   r.item=t;r.day=t.close.slice(0,10);r.kind=t.chair_only?1:2
   r.priority=t.score??((t.chair_only?40:0)+(t.document?15:0)+Math.min(25,Math.round(Math.log2(1+t.units)*3))+Math.min(20,days*5))
-  const badge=node(r.querySelector('summary span'),'small',(t.chair_only?'Chair only':'Mixed lot')+' · '+(t.document?'Document linked':'Check source')+' · '+(t.history[0]?.stage||'Open'))
+  const badge=node(r.querySelector('summary span'),'small',(t.chair_only?'Chair only':'Mixed lot')+' · '+(t.document?'Document linked':'Check source')+' · '+(ready(t)?'Sales Ready':t.review?.label||t.history[0]?.stage||'Open'))
   badge.className='signal'
   node(r.box,'small',t.points?t.band+' · '+Object.entries(t.points).map(([k,v])=>k+' '+v).join(' / '):'Review priority '+r.priority+'/100 · Chair fit 40, document 15, quantity up to 25 and preparation time up to 20. This ranks research effort, not purchase probability.')
   controls(r,t)
@@ -425,12 +507,14 @@ populate()
 if(feed.version===2){
  // Re-evaluate a server cutoff even when the dashboard is left open.
  const root=$('main')
- function expire(){
+ let timer
+ refreshCutoffs=function expire(){
+   clearTimeout(timer)
    if(!root.isConnected)return
-   const upcoming=feed.tenders.map(t=>Date.parse(t.close)-Date.now()).filter(n=>n>0)
-   if(upcoming.length)setTimeout(()=>{if(root.isConnected){populate();render();expire()}},Math.min(2147483000,Math.min(...upcoming)+50))
+   const upcoming=feed.tenders.flatMap(t=>[Date.parse(t.close),...t.history.filter(proofOf).map(h=>Date.parse(h.logged)+7*86400000)]).map(d=>d-Date.now()).filter(n=>n>0)
+   if(upcoming.length)timer=setTimeout(()=>{if(root.isConnected){populate();render();expire()}},Math.min(2147483000,Math.min(...upcoming)+50))
  }
- expire()
+ refreshCutoffs()
  const nav=$('nav')
  const buttons=routes.map(label=>node(nav,'button',label))
  for(const b of buttons)b.onclick=()=>choose(b)
