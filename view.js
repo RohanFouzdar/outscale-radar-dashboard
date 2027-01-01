@@ -36,7 +36,7 @@ function coveragePanel(items){
  const sources=Object.entries(feed.coverage||{}).sort()
  const boards=Object.keys(feed.boards).length
  const available=boards+sources.filter(([,n])=>typeof n==='number').length
- const label=node(section,'h2','Source health')
+ node(section,'h2','Source health')
  node(section,'small',available+' of '+(boards+sources.length)+' automated inputs available · '+boards+' employer boards. Searches can share a publisher.')
  const table=node(section,'table','')
  const head=node(table,'tr','')
@@ -79,6 +79,12 @@ function outcomePanel(){
    b.remove()
    note.textContent=(data.team?'Team activity':'My activity')+' · One record per reviewed project. Meetings and proposals count only when logged.'
    if(!data.rows.length){node(section,'p','No recorded outcomes in the last 90 days.');return}
+   const groups=data.rows.filter(r=>r.dimension==='signals')
+   const total=k=>groups.reduce((n,row)=>n+Number(row[k]),0)
+   const rate=(a,b)=>b?Math.round(100*a/b)+'%':'—'
+   node(section,'p','Explicit relevance · '+rate(total('relevant'),total('relevant')+total('irrelevant'))+
+        '   /   Meetings per contacted project · '+rate(total('meetings'),total('contacted'))+
+        '   /   Won · '+total('won')+'   /   Lost · '+total('lost'))
    const select=node(section,'select','')
    select.setAttribute('aria-label','Historical breakdown')
    for(const [k,v] of Object.entries({signals:'Primary signal',industry:'Industry',city:'Location',band:'Score band'}))node(select,'option',v).value=k
@@ -154,7 +160,7 @@ function intelligence(metric){
  }
  if(markets||pipeline){
    const audit=node($('.charts'),'section','');audit.className='audit'
-   const heading=node(audit,'h2','Active cohort performance')
+   node(audit,'h2','Active cohort performance')
    const dimension=node(audit,'select','')
    dimension.setAttribute('aria-label','Performance breakdown')
    for(const label of ['Signal','Industry','Location','Score band'])node(dimension,'option',label)
@@ -184,7 +190,7 @@ function intelligence(metric){
  const choices=partners?{'Same city':t=>Object.keys(t.directory.matches||{}).length,'With signals':t=>matches(t).length,'Official source':t=>t.directory.verified,'Listing checked':t=>t.directory.listing,'Needs checks':t=>!t.directory.verified&&!t.directory.listing}:
    pipeline?Object.fromEntries([...new Set(items.map(stage))].map(s=>[s,t=>stage(t)===s])):
    {'Direct':t=>t.kind==='Direct','Predictive':t=>t.kind==='Predictive','High priority':t=>t.score>=70,'Low priority':t=>t.band==='Low','Reviewed':reviewed}
- const lanes={'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
+ const lanes={...(tab==='Overview'?{'Priority queue':t=>t.score>=30}:{}),'All':()=>true,...choices,'Saved':tracked,'Mine':t=>t.mine}
  if(!Object.hasOwn(lanes,lane))lane='All'
  const bar=$('#pipeline');bar.replaceChildren()
  for(const [label,test] of Object.entries(lanes)){
@@ -194,7 +200,7 @@ function intelligence(metric){
    b.onclick=()=>{lane=label;limit=30;render()}
  }
  const term=q.value.toLowerCase().trim()
- const visible=items.filter(t=>lanes[lane](t)&&(!filter||filter.match(t))&&
+ const visible=items.filter(t=>(lanes[lane](t)||(lane==='Priority queue'&&term))&&(!filter||filter.match(t))&&
    [t.buyer,t.city,t.bid,t.industry,t.role,stage(t),...signals(t)].join(' ').toLowerCase().includes(term))
  const latest=t=>t.events.map(e=>e.date).sort().at(-1)||''
  visible.sort((a,b)=>sort.value==='Name A–Z'?a.buyer.localeCompare(b.buyer):
@@ -305,7 +311,7 @@ function render(){
 function choose(b){
  tab=b.textContent
  tabs.forEach(t=>t.setAttribute('aria-pressed',b===t))
- reset();scope.hidden=tab!=='Tenders'
+ reset();if(tab==='Overview')lane='Priority queue';scope.hidden=tab!=='Tenders'
  sort.replaceChildren()
  for(const text of marketTab()?[tab==='Partners'?'Project signals':'Priority','Latest evidence','Name A–Z']:tab==='Tenders'?['Review priority','Earliest close','Volume first','Name A–Z']:tab==='Hiring'?['Volume first','Name A–Z']:['Name A–Z'])node(sort,'option',text)
  q.placeholder=marketTab()?'Search company, city, industry or signal':tab==='Tenders'?'Search buyer, district or bid':tab==='Hiring'?'Search employer or location':'Search company or city'
@@ -399,6 +405,7 @@ function populate(){
   controls(r,t)
  }
  for(const p of feed.projects){
+  if(feed.version===2&&!feed.tenders.some(t=>active(t)&&t.events.some(e=>e.url===p.url)))continue
   const r=row('Projects',p.company,p.city,p.city+' · '+p.date,1,'Project')
   node(r.box,'p',p.detail);node(r.box,'p',p.next);link(r.box,'Source',p.url)
  }
