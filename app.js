@@ -29,6 +29,9 @@ import {dashboard} from './view.js'
 const {url,key}=window.RADAR||{}
 let token='',timer
 const page=new URL('.',location.href).href
+const fragment=new URLSearchParams(location.hash.slice(1))
+if(location.hash)history.replaceState(null,'',page)
+const configured=/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(url)&&/^sb_publishable_[\w-]+$/.test(key)
 function exit(message=''){
  clearTimeout(timer)
  if(message)sessionStorage.setItem('radar-notice',message)
@@ -72,10 +75,64 @@ get('entry').onsubmit=async event=>{
   if(!view.ok)throw Error()
   const layout=await view.text()
   observer.disconnect();document.getElementById('loginStyle').remove()
-  document.body.innerHTML=layout
-  dashboard(feed,rpc,exit)
+  function mount(data){
+   if(!token)return
+   document.body.innerHTML=layout
+   dashboard(data,rpc,exit,mount,async details=>{
+    const response=await fetch(url+'/functions/v1/radar-invite',{method:'POST',redirect:'error',
+     headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(details)})
+    if(!response.ok)throw Error('Invitations unavailable. Check access and email setup.')
+    return response.json()
+   })
+  }
+  mount(feed)
  }catch(err){
   if(token)exit('Unable to load the workspace. Check the data sync and sign in again.')
   else msg.textContent=err.message==='Setup pending'?'Supabase setup is pending.':'Unable to connect. Please retry.'
  }finally{btn.disabled=false}
+}
+const forgot=get('forgot')
+forgot.onclick=async()=>{
+ if(!get('user').reportValidity())return
+ if(!configured){msg.textContent='Supabase setup is pending.';return}
+ forgot.disabled=true
+ try{
+  const response=await fetch(url+'/auth/v1/recover?redirect_to='+encodeURIComponent(page),{
+   method:'POST',redirect:'error',headers:{apikey:key,'Content-Type':'application/json'},
+   body:JSON.stringify({email:get('user').value.trim()})})
+  if(!response.ok)throw Error()
+  msg.textContent='If the account is eligible, check your inbox for a reset link.'
+ }catch{msg.textContent='Reset unavailable. Please retry later.'}
+ finally{forgot.disabled=false}
+}
+if(fragment.has('error'))msg.textContent='This link is invalid or expired. Request a new link.'
+if(configured&&fragment.has('access_token')&&['invite','recovery','magiclink'].includes(fragment.get('type'))){
+ token=fragment.get('access_token')
+ fragment.delete('access_token')
+ fragment.delete('refresh_token')
+ const reset=fragment.get('type')!=='magiclink'
+ if(!reset)exit('Invitation confirmed. Sign in to open your workspace.')
+ else{
+  forgot.hidden=true
+  document.querySelector('h2').textContent='Set your password'
+  document.querySelector('#entry p').textContent='Confirm your email and choose at least 16 characters.'
+  get('pass').minLength=16
+  get('pass').autocomplete='new-password'
+  get('submitBtn').textContent='Save password'
+  get('entry').onsubmit=async e=>{
+   e.preventDefault()
+   const headers={apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'}
+   get('submitBtn').disabled=true
+   try{
+    const user=await fetch(url+'/auth/v1/user',{headers,redirect:'error',cache:'no-store'})
+    if(!user.ok||(await user.json()).email.toLowerCase()!==get('user').value.trim().toLowerCase())throw Error()
+    const result=await fetch(url+'/auth/v1/user',{headers,redirect:'error',method:'PUT',body:JSON.stringify({password:get('pass').value})})
+    if(!result.ok)throw Error()
+    exit('Password saved. Sign in to continue.')
+   }catch{
+    msg.textContent='Check the email and password or request a fresh link.'
+    get('submitBtn').disabled=false
+   }
+  }
+ }
 }

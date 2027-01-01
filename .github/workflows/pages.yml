@@ -26,9 +26,10 @@ jobs:
           PUBLIC_KEY: ${{ vars.RADAR_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           mkdir site
-          cp index.html app.js view.html view.js inter.woff2 Inter-LICENSE.txt site/
+          cp index.html app.js view.html view.js admin.js inter.woff2 Inter-LICENSE.txt site/
           node --check site/app.js
           node --check site/view.js
+          node --check site/admin.js
           python - <<'PY'
           import json, os, pathlib, re
           url = os.environ['PROJECT_URL'].rstrip('/')

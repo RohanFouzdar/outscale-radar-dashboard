@@ -25,10 +25,27 @@ summary b{color:#115645;font-weight:550;font-size:13px}summary:after{content:'+'
 details[open] summary:after{content:'−'}details div{border-top:1px solid #e7edf1;background:#fbfcfd;padding:16px 18px;color:#43576a}details p{margin-top:10px}a{color:#006857}#notice{margin-top:18px}#reset{color:#086a5b}button:focus-visible,summary:focus-visible{outline:3px solid #339fe0;outline-offset:-3px}
 @media(max-width:760px){main{margin-top:20px;width:93%}#kpis{grid-template-columns:1fr 1fr;gap:8px}.charts{grid-template-columns:1fr;gap:10px}article,.panel{padding:14px}nav{gap:18px}.tools input{flex-basis:100%}summary{font-size:13px;padding:12px;gap:8px}summary b{max-width:65px}small{font-size:11px}.row span{width:36%}select{font-size:13px;padding:10px 7px}}
 #status{color:#923e19;margin-top:10px}.edit{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px 0 0;border:none}.edit input{min-width:0}.edit input[type=text]{flex:1;min-width:170px}.edit button{background:#114f49;color:white}#stamp{display:block;margin-bottom:6px}summary span{overflow-wrap:anywhere}
+
+main{margin-top:0}
+#brand,#team,.teamRow,#pipeline{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+#brand{justify-content:space-between;padding:16px 0;border-bottom:1px solid #d6e2e6;margin-bottom:22px}
+#brand b{font-size:18px;letter-spacing:-.04em}#brand span,.signal{color:#087861}
+#team select{max-width:min(84vw,260px)}#team button,#pipeline button[aria-pressed=true]{background:#113441;color:white}
+#pipeline:not(:empty){margin:17px 0 0}#pipeline button{font-size:12px;padding:8px 12px;border-radius:30px}
+article,.panel,details{box-shadow:0 3px 8px #15324505}
+.panel:first-child{background:radial-gradient(ellipse at top right,#13515b,#0b2131 76%)}
+.panel:first-child .row:hover{background:#ffffff14}em{animation:grow .4s ease-out;transform-origin:left}
+@keyframes grow{from{transform:scaleX(0)}}@media(prefers-reduced-motion:reduce){em{animation:none}}
+dialog{width:min(94vw,690px);max-height:88dvh;padding:24px;border:0;border-radius:18px;color:inherit;overflow-wrap:anywhere}
+dialog::backdrop{background:#041f30a8}dialog h3{font-size:14px;margin:22px 0 6px}
+dialog textarea{width:100%;padding:12px;border:1px solid #c4d4dd;border-radius:8px;font:inherit}
+dialog p{color:#075848}.teamRow{padding:10px 0;border-bottom:1px solid #e3e9ef}.teamRow>div,.teamRow>h2{flex:1;min-width:150px}
+.teamRow button:last-child{background:#0a574c;color:white}.teamRow select{min-width:0}
+@media(max-width:600px){#team,.label{max-width:100%;overflow-wrap:anywhere}#team select{max-width:56vw}dialog{padding:15px}#pipeline{gap:5px}}
 </style>
-<main><header><div><small>Radar &nbsp; / &nbsp; India</small><h1>Market brief</h1></div><div class="label"><span id="stamp"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></div></header><p id="status" role="status"></p>
+<main><div id="brand"><b>◉ &nbsp; Outscale <span>Radar</span></b><div id="team"></div></div><header><div><small>Radar &nbsp; / &nbsp; India</small><h1>Market brief</h1></div><div class="label"><span id="stamp"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></div></header><p id="status" role="status"></p>
 <nav><button>Tenders</button><button>Projects</button><button>Hiring</button></nav>
 <section id="kpis"></section><p id="finding"></p><section class="charts"></section>
 <h2 id="title"></h2><small id="notice"></small>
-<div class="tools"><input type="search" aria-label="Search records" placeholder="Search records"><select id="scope" aria-label="Category"><option>All categories</option><option>Chair only</option><option>Check bundle</option><option>Saved</option><option>Mine</option><option>Follow-ups due</option></select><select id="sort" aria-label="Sort records"></select><button id="reset">Reset</button></div>
+<div id="pipeline"></div><div class="tools"><input type="search" aria-label="Search records" placeholder="Search records"><select id="scope" aria-label="Category"><option>All categories</option><option>Chair only</option><option>Check bundle</option><option>Saved</option><option>Mine</option><option>Follow-ups due</option></select><select id="sort" aria-label="Sort records"></select><button id="reset">Reset</button></div>
 <p id="count" aria-live="polite"></p><div id="records"></div></main>

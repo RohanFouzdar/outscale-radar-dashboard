@@ -1,4 +1,5 @@
-export function dashboard(initial,rpc,exit){
+import {team} from './admin.js'
+export function dashboard(initial,rpc,exit,mount,invite){
 let feed=initial
 
 const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
@@ -37,10 +38,11 @@ function render(){
  $('#finding').textContent=feed.review_by<=todayIST()?'Tender research has expired. Refresh the source list before acting.':!list.length?'No active tenders are available to this account.':cities[0][0]+' accounts for '+Math.round(cities[0][1]*100/sum(list))+'% of listed chairs. Check the required categories and delivery terms before prioritising a bid.'
  panel('Where demand is concentrated','Top five districts by chairs · Select a district',cities.slice(0,5),(r,n)=>r.city===n)
  panel('Closing calendar','Next five closing dates by chairs · Select a date',roll(list.map(r=>[r.day,r.n])).sort((a,b)=>a[0].localeCompare(b[0])).slice(0,5),(r,n)=>r.day===n)
- $('#notice').textContent='Deadlines reflect the snapshot in IST. Source review due '+feed.review_by+'. Verify amendments and eligibility on GeM before acting.'
+ $('#notice').textContent=!feed.review_by?'Awaiting first research sync.':'Deadlines reflect the snapshot in IST. Source review due '+feed.review_by+'. Verify amendments and eligibility on GeM before acting.'
  }else if(jobs){
  const loc=roll(list.flatMap(r=>r.parts));if(!loc.length)loc.push(['No location',0])
- metric('Job listings',sum(list),'India coverage')
+ const delta=feed.previous_total==null?null:sum(list)-feed.previous_total
+ metric('Job listings',sum(list),delta==null?'India coverage':(delta>0?'+':'')+fmt(delta)+' since yesterday')
  metric('Boards checked',list.length,'Daily coverage')
  metric('Active boards',list.filter(r=>r.n>0).length,'At least one role')
  metric('Top location',loc[0][1],loc[0][0]+' · roles')
@@ -54,8 +56,17 @@ function render(){
  $('#notice').textContent='Expand each project for the source report and the next question to investigate.'
  }
  $('#title').textContent=tender?'Tender register':jobs?'Employer directory':'Project research'
+ const pipeline=$('#pipeline')
+ pipeline.replaceChildren()
+ if(tender&&list.length){
+  for(const [label,index,test] of [['All',0,()=>true],['Saved',3,r=>r.item.saved],['Mine',4,r=>r.item.mine],['Follow-ups due',5,r=>r.item.due&&r.item.due<=todayIST()]]){
+   const btn=node(pipeline,'button',label+' · '+list.filter(test).length)
+   btn.setAttribute('aria-pressed',scope.selectedIndex===index)
+   btn.onclick=()=>{reset();scope.selectedIndex=index;render()}
+  }
+ }
  const visible=list.filter(r=>(!filter||filter.match(r))&&(!tender||!scope.selectedIndex||r.kind===scope.selectedIndex||(scope.selectedIndex===3&&r.item.saved)||(scope.selectedIndex===4&&r.item.mine)||(scope.selectedIndex===5&&r.item.due&&r.item.due<=todayIST()))&&r.search.toLowerCase().includes(q.value.trim().toLowerCase()))
- visible.sort((a,b)=>sort.value==='Volume first'?b.n-a.n:sort.value==='Name A–Z'?a.name.localeCompare(b.name):a.order-b.order)
+ visible.sort((a,b)=>sort.value==='Review priority'?b.priority-a.priority:sort.value==='Volume first'?b.n-a.n:sort.value==='Name A–Z'?a.name.localeCompare(b.name):a.order-b.order)
  $('#records').replaceChildren(...visible)
  $('#count').textContent=(filter?filter.name+' · ':'')+visible.length+' of '+list.length+(tender?' listings · '+fmt(sum(visible))+' chairs':' records')+(visible.length?'':' · Reset to clear filters')
 }
@@ -64,7 +75,7 @@ function choose(b){
  tabs.forEach(t=>t.setAttribute('aria-pressed',b===t))
  reset();scope.hidden=tab!=='Tenders'
  sort.replaceChildren()
- for(const text of tab==='Tenders'?['Earliest close','Volume first','Name A–Z']:tab==='Hiring'?['Volume first','Name A–Z']:['Name A–Z'])node(sort,'option',text)
+ for(const text of tab==='Tenders'?['Review priority','Earliest close','Volume first','Name A–Z']:tab==='Hiring'?['Volume first','Name A–Z']:['Name A–Z'])node(sort,'option',text)
  q.placeholder=tab==='Tenders'?'Search buyer, district or bid':tab==='Hiring'?'Search employer or location':'Search company or city'
  render()
 }
@@ -81,8 +92,9 @@ async function sync(command,item,payload={}){
  const status=$('#status')
  status.textContent=command?'Saving…':'Refreshing…'
  try{
-  if(command)await rpc('radar_update',{command,reference:item.bid,payload})
-  feed=await rpc('radar_read')
+  if(command)await rpc('radar_update',{command,reference:item.bid,payload,space:feed.workspace})
+  feed=await rpc('radar_read',{space:feed.workspace})
+  if(feed.role!==initial.role)return mount(feed)
   populate()
   render()
   status.textContent=command?'Changes saved.':'Dashboard refreshed.'
@@ -112,9 +124,11 @@ function controls(r,t){
  const box=r.box
  node(box,'p',t.bid+' · '+(t.chair_only?'Chair only':'Check bundle'))
  link(box,'Listing',t.source);link(box,'GeM document',t.document)
+ node(box,'p',t.chair_only?'Chair-only specification. Verify delivery terms and seller eligibility before bidding.':'Mixed procurement. Check whether the buyer allows a separate furniture lot.')
+ if(feed.role==='viewer'||(t.assigned&&!t.mine))return
  const bar=node(box,'div','');bar.className='edit'
  action(bar,t.saved?'Unsave':'Save',()=>sync('save',t,{saved:!t.saved}))
- if(!t.mine){action(bar,'Claim buyer',()=>sync('claim',t));return}
+ if(!t.mine){if(feed.role==='sales')return;action(bar,'Claim buyer',()=>sync('claim',t));return}
  const date=node(bar,'input','');date.type='date';date.min=todayIST()
  date.setAttribute('aria-label','Follow-up date')
  date.max=t.close.slice(0,10);date.value=t.due||''
@@ -132,11 +146,17 @@ function controls(r,t){
 }
 function populate(){
  rows.length=0
- $('#stamp').textContent=feed.actor+' · '+local(feed.observed)+(Date.now()-Date.parse(feed.observed)>36*3600000?' · Stale sync':'')
+ $('#stamp').textContent=feed.actor+' · '+(feed.observed?local(feed.observed):'Awaiting first sync')+(Date.now()-Date.parse(feed.observed)>36*3600000?' · Stale sync':'')
  for(const t of feed.tenders){
-  const caption=t.city+' · '+local(t.close)+(t.mine?' · Mine':'')+(t.saved?' · Saved':'')+(t.due?' · Follow up '+t.due:'')
+  const days=Math.round((Date.parse(t.close.slice(0,10))-Date.parse(todayIST()))/86400000)
+  const urgency=days===0?'Today':days===1?'Tomorrow':days+' days left'
+  const caption=urgency+' · '+t.city+' · '+local(t.close)+(t.mine?' · Mine':t.assigned?' · Assigned':'')+(t.saved?' · Saved':'')+(t.due?' · Follow up '+t.due:'')
   const r=row('Tenders',t.buyer,t.city,caption,t.units,t.units+' chairs')
   r.item=t;r.day=t.close.slice(0,10);r.kind=t.chair_only?1:2
+  r.priority=(t.chair_only?40:0)+(t.document?15:0)+Math.min(25,Math.round(Math.log2(1+t.units)*3))+Math.min(20,days*5)
+  const badge=node(r.querySelector('summary span'),'small',(t.chair_only?'Chair only':'Mixed lot')+' · '+(t.document?'Document linked':'Check source')+' · '+(t.history[0]?.stage||'Open'))
+  badge.className='signal'
+  node(r.box,'small','Review priority '+r.priority+'/100 · Chair fit 40, document 15, quantity up to 25 and preparation time up to 20. This ranks research effort, not purchase probability.')
   controls(r,t)
  }
  for(const p of feed.projects){
@@ -147,10 +167,12 @@ function populate(){
   const n=Object.values(counts).reduce((a,b)=>a+b,0)
   const r=row('Hiring',name,'','India hiring',n,n+' roles')
   r.parts=Object.entries(counts)
-  r.box.textContent=r.parts.map(([city,num])=>city+' '+num).join(' · ')||'No matching listings'
+  node(r.box,'p','Check where new roles are based and whether the team is adding desks or replacing staff.')
+  node(r.box,'small',r.parts.map(([city,num])=>city+' '+num).join(' · ')||'No matching listings')
  }
  for(const r of rows)r.search=r.textContent
 }
+team(initial,rpc,mount,invite)
 $('#refresh').onclick=()=>sync()
 $('#logout').onclick=()=>exit()
 populate()
