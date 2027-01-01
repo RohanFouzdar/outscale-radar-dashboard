@@ -36,7 +36,7 @@ function coveragePanel(items){
  const boards=Object.keys(feed.boards).length
  const available=boards+sources.filter(([,n])=>typeof n==='number').length
  node(section,'h2','Source health')
- node(section,'small',available+' of '+(boards+sources.length)+' automated inputs available · '+boards+' employer boards. Searches can share a publisher.')
+ node(section,'small',available+' of '+(boards+sources.length)+' automated inputs available · '+boards+' core hiring boards. Searches can share a publisher.')
  const table=node(section,'table','')
  const head=node(table,'tr','')
  for(const h of ['Source or search','Status','Schedule'])node(head,'th',h)
@@ -44,7 +44,7 @@ function coveragePanel(items){
    const tr=node(table,'tr','')
    for(const v of [name,state,frequency])node(tr,'td',v)
  }
- source('Hiring boards',boards+' available','6 hours')
+ source('Core hiring boards',boards+' available','6 hours')
  for(const [name,count] of sources){
    source(name,typeof count==='number'?feed.cached?.includes(name)?'Daily snapshot':'Available':'Unavailable',
          ['Office expansion','Coworking expansion','Mint','ET Realty','Business Standard'].includes(name)?'6 hours':'Daily')
@@ -62,7 +62,9 @@ function coveragePanel(items){
    const b=node(node(tr,'td',''),'button',name)
    b.disabled=!n
    b.onclick=()=>{reset();filter={name,match:t=>t.events.some(e=>e.signal===name)};render();$('#title').scrollIntoView()}
-   node(tr,'td',n)
+   const baseline=feed.baselines?.[name]
+   node(tr,'td',baseline===0?'Building history':n)
+   if(baseline!==undefined)node(tr,'td',baseline+' / '+boards+' boards · '+(name==='First city vacancy'?'90 prior days':'two 28-day periods'))
  }
 }
 function outcomePanel(){
@@ -174,6 +176,8 @@ function brief(box,t){
    node(box,'small',t.next||'Check bid requirements and amendments.')
    link(box,'GeM document',t.document);link(box,'Listing',t.source)
  }else{
+   if(t.milestone)node(box,'small','Reported milestone · '+t.milestone+' · verify with source')
+   if(t.events.length>1)node(box,'small',new Set(t.events.map(e=>e.signal)).size+' signals · verify they concern the same site')
    node(box,'p',t.next||'Verify the current project and buyer.')
    if(t.role)node(box,'small',t.role)
    if(t.route)link(box,'Business route',t.route.url)
@@ -489,6 +493,8 @@ function intelligence(metric){
  if(!partners){
    if(items.some(ready))choices['Sales Ready']=ready
    else delete choices['Sales Ready']
+   choices['Multiple signals']=t=>signals(t).length>1
+   choices['Dated milestone']=t=>!!t.milestone
    choices['Check BIS fit']=t=>t.review?.label==='Check BIS fit'
    choices['Mixed lot']=t=>t.review?.label==='Mixed lot'
    choices['Context only']=t=>t.review&&!t.review.eligible
@@ -858,7 +864,7 @@ function setupTour(){
    ['Overview','.tools','Find the right account','Search by company, city or signal. Switch the sort order to see recent evidence first. Reset clears your filters.'],
    ['Overview','#records summary','Inspect an opportunity','Open a row for the next step. Evidence links to the source. Score explains the ranking. A high score alone never confirms demand.'],
    ['Tenders','#records summary','Review a live bid','Check the closing date and open the GeM document. For a mixed lot, confirm that chairs can be supplied separately.'],
-   ['Predictive','#records summary','Spot early demand','Look for leases, hiring and new locations. Confirm who is furnishing the space before estimating an order.'],
+   ['Predictive','#records summary','Spot early demand','Filter by signal or a dated milestone. Check Evidence for project timing and confirm who buys the seating.'],
    ['Partners','#records summary','Explore channel partners','Use Locations & sources to check an operator. A listing confirms a public reference, not a purchase or partnership.'],
    ['Markets','.charts','Check market coverage','Check geographic value and publication dates when available. Source health shows unavailable feeds so you can distinguish missing data from zero matches.'],
    ['Watchlist','#title','Save a shortlist',viewer?'This is a read-only account. Reviewers can use Save to track an opportunity privately.':'Save bookmarks a record for you. It stays available to other analysts until someone claims the buyer.'],
