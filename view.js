@@ -1,5 +1,5 @@
 import {team} from './admin.js'
-export function dashboard(initial,rpc,exit,mount,invite){
+export function dashboard(initial,rpc,exit,mount,invite,userId){
 let feed=initial
 
 const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
@@ -113,6 +113,8 @@ function ready(t){
  return !!proof&&proof.revision===t.review.revision&&Date.now()<Date.parse(last.logged)+7*86400000
 }
 const paths={
+ Guide:'M12 22a10 10 0 1 1 0-20 10 10 0 1 1 0 20 M16 8l-2.4 5.6L8 16l2.4-5.6z',
+ Replay:'M4 7V2 M4 7h5 M4 7a9 9 0 1 1-1 8 M10 8l6 4-6 4z',
  External:'M6 18L18 6 M7 6h11v11',
  Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  Tenders:'M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h5',
@@ -411,29 +413,54 @@ function intelligence(metric){
  if(visible.length>limit)action(records,'Show more',()=>{limit+=30;render()})
 }
 
-// Keep one clock per view so search and filter renders preserve progress.
+// One visible clock per tab. Renders for filters reuse the elapsed time.
 const started=new Map()
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 const duration=3500
-let frame
+let frame,observer,replay=()=>{}
 function counters(k){
  cancelAnimationFrame(frame)
- if(!started.has(tab))started.set(tab,motion.matches?-Infinity:performance.now())
- const start=started.get(tab)
- const counters=[]
- function tick(){
-   if(!k.isConnected)return
-   const elapsed=motion.matches?1:Math.min(1,(performance.now()-start)/duration)
-   const progress=elapsed*(2-elapsed)
+ observer?.disconnect()
+ const view=tab,values=[]
+ function paint(progress){
    k.style.setProperty('--progress',progress)
-   for(const {element,target,format,min} of counters){
-     const value=elapsed===1?target:Math.max(min,Math.floor(target*progress))
-     const text=format(value)
+   k.classList.toggle('counting',progress<1)
+   for(const {element,target,format,min} of values){
+     const text=format(progress===1?target:Math.max(min,Math.floor(target*progress)))
      if(element.textContent!==text)element.textContent=text
    }
+ }
+ function tick(now){
+   if(!k.isConnected||view!==tab)return
+   if(document.hidden){
+     started.delete(view)
+     frame=requestAnimationFrame(tick)
+     return
+   }
+   if(!started.has(view))started.set(view,now+120)
+   const elapsed=Math.max(0,Math.min(1,(now-started.get(view))/duration))
+   paint(1-Math.pow(1-elapsed,1.5))
    if(elapsed<1)frame=requestAnimationFrame(tick)
  }
- queueMicrotask(tick)
+ function start(manual=false){
+   cancelAnimationFrame(frame)
+   observer?.disconnect()
+   if(manual)started.delete(view)
+   if(!manual&&motion.matches){paint(1);return}
+   if(started.has(view)){tick(performance.now());return}
+   paint(0)
+   function visible(){
+     if(!k.isConnected||view!==tab)return
+     observer?.disconnect()
+     frame=requestAnimationFrame(tick)
+   }
+   if('IntersectionObserver' in window){
+     observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))visible()})
+     observer.observe(k)
+   }else visible()
+ }
+ replay=()=>start(true)
+ queueMicrotask(()=>{if(k.isConnected&&view===tab)start()})
  return (label,target,desc,format=fmt)=>{
    const card=node(k,'article','')
    icon(card,label==='Listed value'?'Value':['Predictive','Markets','Ready','Value'][k.children.length-1])
@@ -443,12 +470,11 @@ function counters(k){
    if(target>0){
      element.setAttribute('aria-hidden','true')
      node(card,'span',final).className='accessibleValue'
-     counters.push({element,target,format,min:label==='Sales Ready'?1:0})
+     values.push({element,target,format,min:label==='Sales Ready'?1:0})
    }
    node(card,'small',desc)
  }
 }
-
 function render(){
  let tender=tab==='Tenders',jobs=tab==='Hiring',list=rows.filter(r=>r.dataset.group===tab)
  const k=$('#kpis');k.replaceChildren();$('.charts').replaceChildren()
@@ -658,4 +684,125 @@ if(feed.version===2){
  choose(buttons[0])
 }else choose(tabs[0])
 for(const b of tabs)icon(b,b.textContent)
+function setupTour(){
+ const launch=$('#guide')
+ if(!launch)return
+ icon(launch,'Guide')
+ icon($('#replay'),'Replay')
+ $('#replay').onclick=()=>{if(feed.observed)replay()}
+ const viewer=feed.role==='viewer'
+ const steps=[
+   ['Overview','#kpis','Read the market at a glance','Signals counts open records. Last 7 days counts recent evidence. Listed value estimates chair-only orders at ₹8,000 per chair.'],
+   ['Overview','.charts','Find a concentration','Select a bar to narrow the register by city or signal. On a phone, tap Show charts first.'],
+   ['Overview','.tools','Find the right account','Search by company, city or signal. Switch the sort order to see recent evidence first. Reset clears your filters.'],
+   ['Overview','#records summary','Inspect an opportunity','Open a row for the next step. Evidence links to the source. Score explains the ranking. A high score alone never confirms demand.'],
+   ['Tenders','#records summary','Review a live bid','Check the closing date and open the GeM document. For a mixed lot, confirm that chairs can be supplied separately.'],
+   ['Predictive','#records summary','Spot early demand','Look for leases, hiring and new locations. Confirm who is furnishing the space before estimating an order.'],
+   ['Partners','#records summary','Explore channel partners','Use Locations & sources to check an operator. A listing confirms a public reference, not a purchase or partnership.'],
+   ['Markets','.charts','Check market coverage','Compare industries and activity dates. Source health shows unavailable feeds so you can distinguish missing data from zero matches.'],
+   ['Watchlist','#title','Save a shortlist',viewer?'This is a read-only account. Reviewers can use Save to track an opportunity privately.':'Save bookmarks a record for you. It stays available to other analysts until someone claims the buyer.'],
+   ['Pipeline','#kpis','Understand ownership',viewer?'Reviewers see their assigned opportunities here. Claiming a buyer never sends a message.':'Claim buyer moves all open records for that buyer to your Pipeline. Use Qualify to confirm evidence and Outcome to log progress. No outreach is sent.'],
+   ['Projects','#title','Research a workspace','Check the project source and next question. A managed workspace might already include furniture.'],
+   ['Hiring','#kpis','Interpret hiring activity','Open an employer to compare locations. A vacancy is a clue, not a chair order. Finish returns you to your starting view.']
+ ]
+ const key=userId?'radar.tour.v1.'+userId:null
+ const tour=node(document.body,'dialog','')
+ tour.id='radarTour'
+ tour.setAttribute('aria-labelledby','tourTitle')
+ tour.setAttribute('aria-describedby','tourCopy')
+ const spot=node(document.body,'div','')
+ spot.id='tourSpot';spot.hidden=true;spot.setAttribute('aria-hidden','true')
+ const top=node(tour,'div',''),step=node(top,'span','')
+ const skip=node(top,'button','Skip tour')
+ const track=node(tour,'div',''),fill=node(track,'i','')
+ track.className='tourTrack'
+ const title=node(tour,'h2','');title.id='tourTitle'
+ const copy=node(tour,'p','');copy.id='tourCopy'
+ const foot=node(tour,'footer','')
+ const back=node(foot,'button','Back'),next=node(foot,'button','Next')
+ let index=0,target,prior,positionFrame
+ function place(){
+   if(!tour.open)return
+   if(!target?.isConnected)target=$('header')
+   const r=target.getBoundingClientRect(),w=innerWidth,h=innerHeight
+   const top=Math.max(6,r.top-5),left=Math.max(6,r.left-5)
+   const bottom=Math.min(h-6,r.bottom+5,top+h*.4)
+   Object.assign(spot.style,{left:left+'px',top:top+'px',width:Math.max(0,Math.min(w-6,r.right+5)-left)+'px',height:Math.max(0,bottom-top)+'px'})
+   const dh=tour.offsetHeight
+   const y=bottom+dh+20<=h?bottom+12:top>=dh+20?top-dh-12:h-dh-10
+   tour.style.top=Math.max(8,y)+'px'
+   tour.style.left=Math.max(10,Math.min(w-tour.offsetWidth-10,left+(r.width-tour.offsetWidth)/2))+'px'
+ }
+ function show(){
+   const [name,selector,heading,description]=steps[index]
+   const button=tabs.find(b=>b.textContent===name)
+   if(button&&tab!==name)choose(button)
+   if(name==='Overview'&&index===1)$('.charts').classList.remove('compact')
+   if(name==='Overview'&&index!==1&&prior.mobileCharts)$('.charts').classList.add('compact')
+   target=$(selector)
+   if(!target?.offsetHeight)target=button||$('header')
+   button?.scrollIntoView({block:'nearest',inline:'nearest'})
+   const rect=target.getBoundingClientRect()
+   window.scrollTo(0,Math.max(0,window.scrollY+rect.top-(index===0?125:30)))
+   step.textContent=(index+1)+' / '+steps.length+'  ·  '+name
+   fill.style.width=100*(index+1)/steps.length+'%'
+   title.textContent=heading
+   copy.textContent=description
+   back.disabled=!index;next.textContent=index===steps.length-1?'Finish':'Next'
+   tour.setAttribute('aria-label',heading)
+   next.focus({preventScroll:true})
+   place()
+   cancelAnimationFrame(positionFrame)
+   positionFrame=requestAnimationFrame(place)
+ }
+ function close(){
+   if(!tour.open)return
+   tour.close()
+   spot.hidden=true
+   document.documentElement.classList.remove('touring')
+   window.removeEventListener('resize',place)
+   if(prior){
+     choose(prior.button)
+     q.value=prior.query;sort.value=prior.sort;scope.selectedIndex=prior.scope
+     filter=prior.filter;lane=prior.lane;limit=prior.limit
+     render()
+     // Restore untouched review forms, including unsaved notes, when still current.
+     if(prior.feed===feed&&prior.cutoff>Date.now())$('#records').replaceChildren(...prior.records)
+     if(!$('#chartSwitch').hidden&&$('.charts').classList.contains('compact')!==prior.compact)$('#chartSwitch').click()
+     $('nav').scrollLeft=prior.nav
+     window.scrollTo(0,prior.scroll)
+     prior=null
+   }
+   launch.focus({preventScroll:true})
+ }
+ function open(){
+   if(tour.open||busy)return
+   if(key)try{localStorage.setItem(key,'seen')}catch{}
+   prior={button:tabs.find(b=>b.textContent===tab),query:q.value,sort:sort.value,scope:scope.selectedIndex,
+      filter,lane,limit,feed,records:Array.from($('#records').childNodes),scroll:window.scrollY,nav:$('nav').scrollLeft,
+      cutoff:Math.min(Infinity,...feed.tenders.map(t=>Date.parse(t.close))),
+      compact:$('.charts').classList.contains('compact'),mobileCharts:matchMedia('(max-width:720px)').matches}
+   index=0
+   document.documentElement.classList.add('touring')
+   spot.hidden=false
+   tour.showModal()
+   window.addEventListener('resize',place)
+   show()
+ }
+ function advance(){if(index===steps.length-1)close();else{index++;show()}}
+ function previous(){if(index){index--;show()}}
+ next.onclick=advance;back.onclick=previous;skip.onclick=close
+ tour.oncancel=e=>{e.preventDefault();close()}
+ tour.onkeydown=e=>{
+   if(e.key==='ArrowRight')advance()
+   if(e.key==='ArrowLeft')previous()
+ }
+ launch.onclick=open
+ if(key&&feed.observed){
+   let seen=false
+   try{seen=localStorage.getItem(key)==='seen'}catch{}
+   if(!seen)open()
+ }
+}
+setupTour()
 }
