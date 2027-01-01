@@ -92,6 +92,13 @@ get('entry').onsubmit=async event=>{
  }finally{btn.disabled=false}
 }
 const forgot=get('forgot')
+if(!configured){
+ get('entry').querySelectorAll('button,input').forEach(control=>control.disabled=true)
+ get('entry').querySelector('h2').textContent='Workspace setup'
+ get('entry').querySelector('p').textContent='Sign-in will open once the workspace is connected.'
+ get('submitBtn').textContent='Sign-in unavailable'
+ forgot.hidden=true
+}
 forgot.onclick=async()=>{
  if(!get('user').reportValidity())return
  if(!configured){msg.textContent='Supabase setup is pending.';return}

@@ -34,7 +34,9 @@ jobs:
           import json, os, pathlib, re
           url = os.environ['PROJECT_URL'].rstrip('/')
           key = os.environ['PUBLIC_KEY']
-          if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co',url) or not re.fullmatch(r'sb_publishable_[\w-]+',key):
+          if not url and not key:
+              print('::notice::Sign-in is disabled until Supabase is configured.')
+          elif not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co',url) or not re.fullmatch(r'sb_publishable_[\w-]+',key):
               raise SystemExit('Configure the hosted project URL and publishable key only')
           pathlib.Path('site/config.js').write_text('window.RADAR='+json.dumps(dict(url=url,key=key))+';')
           PY

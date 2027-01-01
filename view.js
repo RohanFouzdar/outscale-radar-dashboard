@@ -27,6 +27,15 @@ function reset(){q.value='';filter=null;scope.selectedIndex=0}
 function render(){
  let tender=tab==='Tenders',jobs=tab==='Hiring',list=rows.filter(r=>r.dataset.group===tab)
  const k=$('#kpis');k.replaceChildren();$('.charts').replaceChildren()
+ if(!feed.observed){
+  $('#finding').textContent='Waiting for the first research upload. Refresh after the workflow completes.'
+  $('#notice').textContent='No snapshot has been received for this workspace.'
+  $('#title').textContent=tab
+  for(const id of ['#records','#pipeline','#count'])$(id).replaceChildren()
+  $('.tools').hidden=true
+  return
+ }
+ $('.tools').hidden=false
  const metric=(label,n,desc)=>{let a=node(k,'article','');node(a,'small',label);node(a,'strong',fmt(n));node(a,'small',desc)}
   k.style.gridTemplateColumns=tab==='Projects'?'1fr 1fr':'';const cities=roll(list.map(r=>[r.city,r.n]))
  if(tender){
