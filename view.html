@@ -1,0 +1,34 @@
+<style>
+@font-face{font-family:Inter;src:url(./inter.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#132334;font:14px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(90%,1260px);margin:32px auto 70px}header,nav,summary,.tools,.line,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,nav,.tools{flex-wrap:wrap}h1,h2,p{margin:0}h1{font-weight:580;font-size:clamp(29px,3vw,40px);letter-spacing:-.058em}
+h2{font-size:17px;letter-spacing:-.035em;font-weight:620}small,.label{color:#526577;font-size:12px;display:block}header small{font:600 11px monospace;text-transform:uppercase;letter-spacing:.12em;color:#147364}
+nav{justify-content:flex-start;border-bottom:1px solid #d1dce4;margin-top:14px;gap:25px}
+button,input,select{font:inherit;color:inherit;border:1px solid #d5dfe6;background:white;padding:10px 14px;border-radius:8px;max-width:100%}button,summary,select{cursor:pointer}button:hover,summary:hover{background:#edf9f6}
+nav button{background:none;border:0;border-radius:0;padding:13px 0;color:#506373;border-bottom:3px solid transparent;font-weight:550}
+nav button[aria-pressed=true]{border-color:#0a816d;color:#076454}
+#kpis,.charts{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+article,.panel,details{background:white;border:1px solid #dfe6ec;border-radius:14px}
+article,.panel{padding:20px}strong{display:block;font-size:clamp(26px,3vw,36px);letter-spacing:-.06em;line-height:1.3;margin:5px 0;font-weight:600}
+.charts{grid-template-columns:1fr 1fr}.panel:first-child{background:#0c2130;color:white;border-color:#0c2130}.panel:first-child small{color:#b0cbd2}
+.row{background:none;border:none;padding:5px 0;font-size:13px;text-align:left;width:100%;border-radius:0}
+.row:hover{color:#158876;background:none}.panel:first-child .row:hover{color:#83f7c7}
+.row span{width:32%;overflow-wrap:anywhere}.row b{width:14%;text-align:right;font-weight:550}
+i{flex:1;background:#e7eef3;border-radius:3px;overflow:hidden;height:10px}.panel:first-child i{background:#284354}
+em{display:block;background:#2979b8;height:100%;border-radius:3px}.panel:first-child em{background:#63e1b1}
+.panel small{margin:3px 0 13px}#finding{padding:15px 18px;border-left:3px solid #0f9778;background:#e0f3ec;color:#134e46;border-radius:0 8px 8px 0}
+.tools{justify-content:flex-start;margin:17px 0;gap:9px}.tools input{flex:1;min-width:180px}
+#count{margin-bottom:12px}details{margin-bottom:7px;border-radius:10px;overflow:hidden}
+summary{list-style:none;padding:14px 18px;font-weight:550}summary span{flex:1}summary small{margin-top:4px;font-weight:420}
+summary b{color:#115645;font-weight:550;font-size:13px}summary:after{content:'+';font-size:20px;font-weight:400;color:#526577}
+details[open] summary:after{content:'−'}details div{border-top:1px solid #e7edf1;background:#fbfcfd;padding:16px 18px;color:#43576a}details p{margin-top:10px}a{color:#006857}#notice{margin-top:18px}#reset{color:#086a5b}button:focus-visible,summary:focus-visible{outline:3px solid #339fe0;outline-offset:-3px}
+@media(max-width:760px){main{margin-top:20px;width:93%}#kpis{grid-template-columns:1fr 1fr;gap:8px}.charts{grid-template-columns:1fr;gap:10px}article,.panel{padding:14px}nav{gap:18px}.tools input{flex-basis:100%}summary{font-size:13px;padding:12px;gap:8px}summary b{max-width:65px}small{font-size:11px}.row span{width:36%}select{font-size:13px;padding:10px 7px}}
+#status{color:#923e19;margin-top:10px}.edit{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:12px 0 0;border:none}.edit input{min-width:0}.edit input[type=text]{flex:1;min-width:170px}.edit button{background:#114f49;color:white}#stamp{display:block;margin-bottom:6px}summary span{overflow-wrap:anywhere}
+</style>
+<main><header><div><small>Radar &nbsp; / &nbsp; India</small><h1>Market brief</h1></div><div class="label"><span id="stamp"></span> <button id="refresh">Refresh</button> <button id="logout">Sign out</button></div></header><p id="status" role="status"></p>
+<nav><button>Tenders</button><button>Projects</button><button>Hiring</button></nav>
+<section id="kpis"></section><p id="finding"></p><section class="charts"></section>
+<h2 id="title"></h2><small id="notice"></small>
+<div class="tools"><input type="search" aria-label="Search records" placeholder="Search records"><select id="scope" aria-label="Category"><option>All categories</option><option>Chair only</option><option>Check bundle</option><option>Saved</option><option>Mine</option><option>Follow-ups due</option></select><select id="sort" aria-label="Sort records"></select><button id="reset">Reset</button></div>
+<p id="count" aria-live="polite"></p><div id="records"></div></main>

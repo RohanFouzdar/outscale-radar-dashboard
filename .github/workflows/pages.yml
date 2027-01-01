@@ -1,0 +1,44 @@
+name: Deploy Radar frontend
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: radar-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare frontend only
+        env:
+          PROJECT_URL: ${{ vars.RADAR_SUPABASE_URL }}
+          PUBLIC_KEY: ${{ vars.RADAR_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          mkdir site
+          cp index.html app.js view.html view.js inter.woff2 Inter-LICENSE.txt site/
+          node --check site/app.js
+          node --check site/view.js
+          python - <<'PY'
+          import json, os, pathlib, re
+          url = os.environ['PROJECT_URL'].rstrip('/')
+          key = os.environ['PUBLIC_KEY']
+          if not re.fullmatch(r'https://[a-z0-9]{20}\.supabase\.co',url) or not re.fullmatch(r'sb_publishable_[\w-]+',key):
+              raise SystemExit('Configure the hosted project URL and publishable key only')
+          pathlib.Path('site/config.js').write_text('window.RADAR='+json.dumps(dict(url=url,key=key))+';')
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

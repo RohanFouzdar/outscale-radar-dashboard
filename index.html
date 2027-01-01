@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co; font-src 'self'; form-action 'none'; base-uri 'none'"><title>Radar · Outscale Labs</title>
+<style id="loginStyle">
+@font-face{font-family:Inter;src:url(./inter.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#090f16;color:#f1f6fd;font:15px/1.5 Inter,system-ui,sans-serif}
+[hidden]{display:none!important}main{min-height:100dvh;display:grid;grid-template-columns:55% 45%}
+section{isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(32px,5vw,84px);background:radial-gradient(ellipse at 70% 63%,#0c4446,transparent 55%),linear-gradient(150deg,#0a1825,#07111c);border-right:1px solid #22313d}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.brand{display:flex;gap:10px;align-items:center;font-weight:600;letter-spacing:-.6px;font-size:19px}
+h1,h2,p{margin:0}h1{font-size:clamp(76px,9vw,154px);line-height:1;letter-spacing:-.085em;font-weight:550;margin:20px 0}
+h1 span{color:#75f5c4}section p{color:#cbdee8;font-size:clamp(16px,1.5vw,23px);letter-spacing:-.04em}
+section article{margin:8vh 0 auto}small{font:11px ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#8facba}
+section small{color:#81e8c6}aside{display:grid;place-items:center;padding:36px}
+form{width:min(100%,365px)}h2{font-size:clamp(32px,3vw,46px);font-weight:550;letter-spacing:-.065em;line-height:1.12;margin:16px 0 10px}
+form p{color:#9caec0;margin:0 0 36px}label{font-size:14px;display:block;margin:21px 0 8px}
+input,button{font:inherit;border-radius:10px;padding:15px 16px}
+input{background:#111b26;border:1px solid #2a3848;color:white;width:100%;min-width:0}
+input:focus-visible,button:focus-visible{outline:2px solid #7aefc8;outline-offset:3px}
+input::placeholder{color:#8293a8}button{border:0;cursor:pointer;color:#07231e;background:#73efbe;font-weight:600}
+button:hover{background:#99f8d6}#submitBtn{display:flex;align-items:center;justify-content:space-between;margin:30px 0 0;width:100%}
+#submitBtn span{font-size:23px;line-height:1}form div{position:relative}#pass{padding-right:70px}
+#show{position:absolute;right:3px;top:3px;background:none;color:#becfdd;font-size:13px}
+footer{text-align:center;color:#90a5b8;font-size:12px;margin-top:24px}
+output{display:block;color:#ffceab;font-size:14px;margin-top:10px}nav{display:flex;align-items:center;justify-content:space-between;padding:0 5%;height:60px}nav button{font-size:13px;padding:7px 14px;background:#172434;color:#e5eff9}nav button:hover{background:#294055}iframe{display:block;width:100%;height:calc(100dvh - 60px);border:0}
+@media(max-width:780px){main{display:block}section{padding:24px;min-height:232px}section article{margin:24px 0 0}section small,section p{display:none}h1{font-size:66px;margin:0 0 44px}aside{padding:32px 24px}form p{margin-bottom:20px}h2{margin:6px 0}.brand{font-size:16px}}
+</style>
+<main id="gate"><section>
+<div class="brand"><svg width="32" height="32" viewBox="0 0 32 32"><circle cx="15" cy="17" r="12" stroke="#64e4ae" stroke-width="3" fill="none"/><path d="M3 24L14 13L18 17L30 3M21 3H30V12" stroke="#fff" stroke-width="3" fill="none"/></svg> Outscale Labs</div>
+<article><small>Market intelligence</small><h1>Radar<span>.</span></h1><p>See where demand is taking shape.</p></article>
+<canvas aria-hidden="true"></canvas><small>India &nbsp; / &nbsp; Procurement &nbsp; + &nbsp; Expansion &nbsp; + &nbsp; Hiring</small>
+</section><aside><form id="entry">
+<small>Team sign-in</small><h2>Welcome back</h2><p>Sign in to review your market signals.</p>
+<label for="user">Email</label><input type="email" id="user" autocomplete="username" autocapitalize="none" placeholder="Work email" required>
+<label for="pass">Password</label><div><input id="pass" type="password" autocomplete="current-password" placeholder="Your password" required><button type="button" id="show" aria-label="Show password">Show</button></div>
+<button id="submitBtn">Enter Radar <span aria-hidden="true">→</span></button><output id="msg" aria-live="polite"></output>
+<footer>Private research workspace · Sign in with your team account</footer><noscript>Enable JavaScript to sign in.</noscript></form></aside></main>
+<script src="./config.js"></script><script type="module" src="./app.js"></script></html>
